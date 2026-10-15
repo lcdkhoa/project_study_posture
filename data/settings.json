@@ -1,0 +1,11 @@
+{
+  "thresholds": {
+    "maxShoulderAngle": 8,
+    "maxProximityRatio": 125,
+    "minNeckRatio": 78
+  },
+  "detectionDelaySeconds": 3,
+  "soundAlertEnabled": true,
+  "speechAlertEnabled": true,
+  "mirrorCamera": true
+}
