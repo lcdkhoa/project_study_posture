@@ -1,0 +1,181 @@
+# AI Posture Guard - Hướng Dẫn Kỹ Thuật Dành Cho AI Agent (agent.md)
+
+> **Tài liệu kim chỉ nam (Agent Operational Guide)**  
+> **Dự án:** AI Posture Guard - Hệ thống Giám sát & Cảnh báo Tư thế Học tập Đa chế độ (KHKT Pro)  
+> **Phiên bản:** Fullstack Next.js Modular Architecture  
+> **Cập nhật lần cuối:** 2026-10-15
+
+---
+
+## 1. Giới Thiệu & Triết Lý Thiết Kế (System Overview & Principles)
+
+Dự án này là hệ thống Fullstack theo dõi tư thế học tập của học sinh trong thời gian thực, hỗ trợ 2 chế độ:
+1. **Cá nhân (1 Học sinh):** Góc học tập tại nhà hoặc bàn riêng. Có bước hiệu chuẩn tư thế chuẩn 3 giây (`baseline`).
+2. **Lớp học (Đa Học sinh, tối đa 6 HS):** Giám sát đồng thời nhiều học sinh qua một camera góc rộng. Dùng thuật toán tỷ lệ nội tại (Intrinsic Ratio) để đo chính xác cả học sinh ngồi bàn đầu (hình lớn) lẫn bàn cuối (hình nhỏ).
+
+### 4 Nguyên tắc cốt lõi bất khả xâm phạm (Golden Rules):
+1. **Bảo mật & Độ trễ tối thiểu (Edge-first Vision):** Mô hình AI thị giác máy tính (`@mediapipe/tasks-vision`) **BẮT BUỘC CHẠY PHÍA CLIENT (Trình duyệt)** bằng GPU/WASM. Tuyệt đối không gửi luồng video liên tục về máy chủ backend. Máy chủ backend chỉ nhận các sự kiện vi phạm, nhật ký và số liệu tóm tắt phiên học.
+2. **Phân tách ranh giới Module (Strict Boundary Separation):**
+   - Tầng UI (`components/`) **KHÔNG ĐƯỢC** chứa các phép toán vector/hình học trực tiếp; mọi tính toán phải đi qua `modules/vision/services/pose-analyzer.ts`.
+   - Logic kiểm tra vi phạm và kích hoạt cảnh báo phải nằm trong `modules/posture/`.
+3. **Pure Math & Testability:** Tất cả các hàm tính toán góc, tỷ lệ khoảng cách, chuẩn hóa tọa độ phải là **Pure Functions** (hàm thuần khiết, không phụ thuộc DOM hay Canvas), dễ dàng viết Unit Test.
+4. **Cơ chế chống cảnh báo ảo (Debouncing):** Mọi cảnh báo âm thanh và giọng nói phải qua bộ lọc trễ (`badPostureDuration >= delayThreshold`) và có khoảng giãn cách tối thiểu giữa 2 lần phát giọng đọc ($\ge 5\text{s}$) để tránh gây nhiễu loạn cho người học.
+
+---
+
+## 2. Bản Đồ Thư Mục & Phân Trách Nhiệm (Directory Blueprint)
+
+```
+project_study_posture/
+├── agent.md                                      # Tài liệu này (Quy chuẩn hoạt động cho Agent)
+├── docs/
+│   ├── references/original-prototype-reference.md# Bản sao lưu & mổ xẻ nguyên mẫu ban đầu
+│   └── specs/2026-10-15-ai-posture-guard-spec.md # Bản đặc tả kỹ thuật chi tiết
+├── data/                                         # Local JSON Database
+│   ├── sessions/                                 # Lưu từng phiên học dạng file JSON {id}.json
+│   ├── students/                                 # Danh sách lớp học & thông tin học sinh
+│   └── settings.json                             # Cấu hình ngưỡng toàn cục
+├── src/
+│   ├── app/                                      # Next.js App Router (Layout & Pages)
+│   │   ├── page.tsx                              # Trang giám sát Live (Cá nhân & Lớp học)
+│   │   ├── history/page.tsx                      # Xem lại lịch sử các phiên học đã lưu
+│   │   ├── students/page.tsx                     # Quản trị danh sách học sinh
+│   │   └── api/                                  # Backend Route Handlers
+│   │       ├── sessions/route.ts                 # GET / POST phiên học
+│   │       ├── sessions/[id]/route.ts            # GET / DELETE phiên học
+│   │       ├── students/route.ts                 # GET / POST học sinh
+│   │       └── settings/route.ts                 # GET / PUT cài đặt ngưỡng
+│   │
+│   ├── modules/                                  # Các miền nghiệp vụ độc lập (Domain Modules)
+│   │   ├── vision/                               # Thị giác máy tính & AI Engine
+│   │   │   ├── hooks/use-pose-landmarker.ts      # Nạp MediaPipe WASM / GPU Task Model
+│   │   │   ├── hooks/use-camera-stream.ts        # Quản lý Webcam navigator.mediaDevices
+│   │   │   ├── services/pose-analyzer.ts         # Thuật toán hình học cốt lõi
+│   │   │   ├── services/canvas-renderer.ts       # Vẽ Skeleton, Bounding Box, Nhãn tiếng Việt
+│   │   │   └── types/vision.types.ts             # Kiểu dữ liệu Landmarks, BoundingBox
+│   │   │
+│   │   ├── posture/                              # Nghiệp vụ tư thế & Cảnh báo
+│   │   │   ├── hooks/use-posture-evaluator.ts    # Đánh giá vi phạm (Personal / Classroom)
+│   │   │   ├── services/alert-synthesizer.ts     # Web Audio API + SpeechSynthesis tiếng Việt
+│   │   │   ├── services/calibration-manager.ts   # Quản lý bộ đếm lấy mẫu 3s (Personal mode)
+│   │   │   └── types/posture.types.ts            # Kiểu dữ liệu Ngưỡng, Trạng thái vi phạm
+│   │   │
+│   │   ├── analytics/                            # Thống kê & Báo cáo
+│   │   │   ├── hooks/use-session-telemetry.ts    # Đồng hồ bấm giờ, % đúng, đếm lỗi
+│   │   │   ├── services/report-exporter.ts       # Xuất báo cáo CSV / JSON phục vụ KHKT
+│   │   │   └── types/analytics.types.ts
+│   │   │
+│   │   └── storage/                              # Backend Data Access Layer (Repository Pattern)
+│   │       ├── adapters/json-file-adapter.ts     # Adapter đọc/ghi file an toàn (Async FS)
+│   │       ├── repositories/session-repo.ts      # CRUD phiên học
+│   │       ├── repositories/student-repo.ts      # CRUD danh sách học sinh
+│   │       ├── repositories/settings-repo.ts     # CRUD cấu hình
+│   │       └── types/storage.types.ts            # Schema hợp đồng dữ liệu
+│   │
+│   ├── components/                               # Giao diện người dùng (Tailwind CSS)
+│   │   ├── layout/Header.tsx                     # Header chuyển chế độ, trạng thái AI, bật/tắt âm
+│   │   ├── live/VideoContainer.tsx               # Khung hiển thị Video + Canvas + Cảnh báo
+│   │   ├── personal/PersonalTelemetryPanel.tsx   # 3 thanh đo: Lệch vai, Khoảng cách, Cúi gù
+│   │   ├── classroom/ClassroomMonitorGrid.tsx    # Danh sách thẻ học sinh (HS #1, HS #2...)
+│   │   ├── controls/SensitivitySliders.tsx       # Tinh chỉnh ngưỡng phát hiện
+│   │   └── analytics/SessionStatsPanel.tsx       # Số liệu tổng hợp & Hộp nhật ký thời gian thực
+│   │
+│   └── lib/                                      # Utilities
+│       ├── constants.ts                          # Các giá trị mặc định chuẩn
+│       ├── math-utils.ts                         # Toán vector, tính góc, tỷ lệ
+│       └── formatters.ts                         # Định dạng thời gian (mm:ss), số thực
+```
+
+---
+
+## 3. Công Thức Toán Học & Thuật Toán Hình Học (Core Math Specification)
+
+Khi sửa đổi hoặc bổ sung logic trong `pose-analyzer.ts`, các Agent kế tiếp **BẮT BUỘC** tuân thủ các công thức hình học chuẩn hóa sau:
+
+### 3.1. Các điểm mốc cơ thể quan trọng (MediaPipe Pose Landmarks)
+- Mũi: `landmarks[0]`
+- Tai trái: `landmarks[7]`, Tai phải: `landmarks[8]`
+- Vai trái: `landmarks[11]`, Vai phải: `landmarks[12]`
+- Hông trái: `landmarks[23]`, Hông phải: `landmarks[24]`
+
+### 3.2. Công thức toán
+1. **Độ rộng vai (Shoulder Width):**
+   ```typescript
+   const shoulderWidth = Math.hypot(leftShoulder.x - rightShoulder.x, leftShoulder.y - rightShoulder.y);
+   ```
+   *Nếu `shoulderWidth < 0.04`, loại bỏ đối tượng (nhiễu hoặc ở quá xa camera).*
+
+2. **Góc lệch vai (Shoulder Tilt Angle - Cảnh báo Vẹo Cột Sống):**
+   ```typescript
+   const dy = Math.abs(leftShoulder.y - rightShoulder.y);
+   const dx = Math.abs(leftShoulder.x - rightShoulder.x);
+   const shoulderAngleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+   ```
+
+3. **Tỷ lệ nội tại Cổ - Vai (Intrinsic Neck Vertical Ratio - Cảnh báo Gù Cổ/Cúi Gục):**
+   ```typescript
+   const midShoulderY = (leftShoulder.y + rightShoulder.y) / 2;
+   const verticalHeadToShoulder = midShoulderY - nose.y;
+   const neckVerticalRatio = verticalHeadToShoulder / shoulderWidth;
+   ```
+   - Chế độ Cá nhân: So với `baseline.neckVerticalRatio` đã hiệu chuẩn:
+     $$\text{neckPct} = \frac{\text{neckVerticalRatio}}{\text{baseline.neckVerticalRatio}} \times 100\%$$
+   - Chế độ Lớp học: So với hằng số tỷ lệ ngồi thẳng chuẩn $0.54$:
+     $$\text{neckPct} = \frac{\text{neckVerticalRatio}}{0.54} \times 100\%$$
+
+4. **Sắp xếp vị trí học sinh từ Trái sang Phải trên màn hình (Classroom Sorting):**
+   Khi camera ở chế độ Lật gương (`isMirrored === true`), tọa độ hiển thị trục X bị đảo:
+   ```typescript
+   poseList.sort((a, b) => {
+     const ax = isMirrored ? (1 - a.metrics.centerX) : a.metrics.centerX;
+     const bx = isMirrored ? (1 - b.metrics.centerX) : b.metrics.centerX;
+     return ax - bx;
+   });
+   ```
+
+---
+
+## 4. Hợp Đồng Dữ Liệu & Backend Repositories (Data Contracts)
+
+Tầng Backend sử dụng **Repository Pattern** để trừu tượng hóa thao tác lưu trữ.
+
+### Vị trí lưu trữ dữ liệu (Local File Storage):
+- `data/sessions/{id}.json`: Chứa chi tiết phiên học (thời gian, % ngồi chuẩn, số lượt cảnh báo, nhật ký).
+- `data/students/{className}.json`: Danh sách học sinh theo từng lớp.
+- `data/settings.json`: Lưu ngưỡng tinh chỉnh của hệ thống.
+
+### Hướng dẫn nâng cấp cơ sở dữ liệu sau này:
+Nếu người dùng muốn chuyển sang **SQLite / PostgreSQL (Prisma ORM)**:
+1. Giữ nguyên interface trong `src/modules/storage/repositories/`.
+2. Tạo file adapter mới `src/modules/storage/adapters/prisma-adapter.ts`.
+3. Thay thế adapter trong Repository mà **KHÔNG CẦN CHỈNH SỬA** bất kỳ API Route hay Component UI nào.
+
+---
+
+## 5. Hướng Dẫn Vận Hành & Lệnh Thực Thi (Agent Commands)
+
+### Khởi động dự án:
+```powershell
+npm run dev
+# Mở trình duyệt tại http://localhost:3000
+```
+
+### Kiểm tra tính toàn vẹn (Verification):
+```powershell
+# Kiểm tra TypeScript type safety
+npx tsc --noEmit
+
+# Kiểm tra Linter
+npm run lint
+
+# Build bản sản xuất
+npm run build
+```
+
+---
+
+## 6. Hướng Dẫn Khi Mở Rộng Tính Năng Mới (Extensibility Guide)
+
+- **Nếu muốn tích hợp Camera IP (RTSP/ONVIF):** Tạo adapter trong `modules/vision/hooks/use-camera-stream.ts` hỗ trợ luồng WebRTC từ media server thay vì chỉ gọi `getUserMedia`.
+- **Nếu muốn bổ sung phát hiện buồn ngủ (Drowsiness / Yawning):** Thêm MediaPipe FaceLandmarker hoặc phân tích mắt nhắm lâu trong `modules/vision/services/`, sau đó bổ sung chỉ số vào `modules/posture/types/posture.types.ts`.
+- **Nếu muốn xuất file PDF / Excel báo cáo KHKT:** Mở rộng service `modules/analytics/services/report-exporter.ts` tích hợp thư viện `jspdf` hoặc `xlsx`.
