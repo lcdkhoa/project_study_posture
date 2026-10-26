@@ -4,6 +4,21 @@ import { useState, useRef, useCallback } from 'react';
 import type { DetectedPose } from '../types/vision.types.ts';
 import { analyzeSinglePose } from '../services/pose-analyzer.ts';
 
+// Must match the exact @mediapipe/tasks-vision version in package.json
+const MEDIAPIPE_VERSION = '0.10.35';
+
+const MODEL_SOURCES = [
+  {
+    wasm: '/mediapipe/wasm',
+    model: '/models/pose_landmarker_lite.task',
+  },
+  {
+    wasm: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`,
+    model:
+      'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+  },
+] as const;
+
 export function usePoseLandmarker() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
@@ -20,40 +35,40 @@ export function usePoseLandmarker() {
     try {
       const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
 
-      const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-      );
+      const create = async (source: (typeof MODEL_SOURCES)[number]) => {
+        const vision = await FilesetResolver.forVisionTasks(source.wasm);
+        // Try GPU delegate first, fallback to CPU if GPU context fails
+        for (const delegate of ['GPU', 'CPU'] as const) {
+          try {
+            return await PoseLandmarker.createFromOptions(vision, {
+              baseOptions: { modelAssetPath: source.model, delegate },
+              runningMode: 'VIDEO',
+              numPoses: 6, // Up to 6 students simultaneously
+              minPoseDetectionConfidence: 0.5,
+              minPosePresenceConfidence: 0.5,
+              minTrackingConfidence: 0.5,
+            });
+          } catch (delegateError) {
+            if (delegate === 'CPU') throw delegateError;
+            console.warn('[usePoseLandmarker] GPU delegate failed, falling back to CPU:', delegateError);
+          }
+        }
+        throw new Error('unreachable');
+      };
 
-      // Try GPU delegate first, fallback to CPU if GPU context fails
+      // Bundled files first (offline), CDN only if they are missing
       let landmarkerInstance;
-      try {
-        landmarkerInstance = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-            delegate: 'GPU',
-          },
-          runningMode: 'VIDEO',
-          numPoses: 6, // Up to 6 students simultaneously
-          minPoseDetectionConfidence: 0.5,
-          minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
-      } catch (gpuError) {
-        console.warn('[usePoseLandmarker] GPU delegate failed, falling back to CPU:', gpuError);
-        landmarkerInstance = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-            delegate: 'CPU',
-          },
-          runningMode: 'VIDEO',
-          numPoses: 6,
-          minPoseDetectionConfidence: 0.5,
-          minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
+      let lastError: unknown;
+      for (const source of MODEL_SOURCES) {
+        try {
+          landmarkerInstance = await create(source);
+          break;
+        } catch (sourceError) {
+          lastError = sourceError;
+          console.warn(`[usePoseLandmarker] Could not load model from ${source.wasm}:`, sourceError);
+        }
       }
+      if (!landmarkerInstance) throw lastError;
 
       landmarkerRef.current = landmarkerInstance;
       setIsLoaded(true);

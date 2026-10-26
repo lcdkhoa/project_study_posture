@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+
+test('MediaPipe CDN fallback version matches the installed package', async () => {
+  const pkg = JSON.parse(await fs.readFile('package.json', 'utf-8'));
+  const installed = JSON.parse(await fs.readFile('node_modules/@mediapipe/tasks-vision/package.json', 'utf-8'));
+  const hook = await fs.readFile('src/modules/vision/hooks/use-pose-landmarker.ts', 'utf-8');
+  const constant = hook.match(/MEDIAPIPE_VERSION = '([^']+)'/)?.[1];
+
+  assert.equal(constant, pkg.dependencies['@mediapipe/tasks-vision']);
+  assert.equal(constant, installed.version);
+});
+
+test('Offline assets are bundled and the UI loads nothing from external hosts', async () => {
+  await fs.access('public/models/pose_landmarker_lite.task');
+  await fs.access('public/mediapipe/wasm/vision_wasm_internal.wasm');
+
+  const layout = await fs.readFile('src/app/layout.tsx', 'utf-8');
+  assert.ok(!layout.includes('fonts.googleapis.com'));
+});
