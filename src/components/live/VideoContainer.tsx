@@ -297,21 +297,25 @@ export function VideoContainer({
         </div>
 
         {showHelp && (
-          <ol className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-1.5 list-decimal list-inside">
-            <li><strong>Bật camera</strong>: bấm nút giữa khung hình và cho phép trình duyệt dùng camera.</li>
-            <li>
-              <strong>Hiệu chuẩn</strong> (chế độ Cá nhân): ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em.
-            </li>
-            <li>
-              <strong>Ngồi học</strong>: máy tự cảnh báo bằng tiếng beep, giọng nói và khung đỏ khi em ngồi sai quá{' '}
-              {delaySeconds} giây.
-            </li>
-            <li><strong>Lưu phiên</strong>: cuối buổi bấm Lưu để xem lại và xuất báo cáo ở trang Lịch Sử Phiên.</li>
-            <li>
+          <div className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <ol className="space-y-1.5 list-decimal list-inside">
+              <li><strong>Bật camera</strong>: bấm nút giữa khung hình và cho phép dùng camera.</li>
+              {mode === 'personal' && (
+                <li>
+                  <strong>Hiệu chuẩn</strong>: ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em.
+                </li>
+              )}
+              <li><strong>Lưu phiên học</strong>: cuối buổi bấm Lưu để xem lại và xuất báo cáo ở trang Lịch Sử Phiên.</li>
+            </ol>
+            <p>
+              Trong lúc học, máy tự cảnh báo bằng tiếng beep, giọng nói và khung đỏ khi ngồi sai quá {delaySeconds}{' '}
+              giây. Bật/tắt Beep và Giọng nói ở thanh trên cùng.
+            </p>
+            <p>
               Dùng <strong>Camera sau</strong> trên điện thoại để quay cả nhóm. <strong>Toàn màn hình</strong> để xem to
               như app camera (bấm Esc để thoát).
-            </li>
-          </ol>
+            </p>
+          </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -327,7 +331,7 @@ export function VideoContainer({
             />
           )}
           <ControlButton
-            step={mode === 'personal' ? 4 : 3}
+            step={mode === 'personal' ? 3 : 2}
             icon="💾"
             variant="primary"
             label="Lưu phiên học"
