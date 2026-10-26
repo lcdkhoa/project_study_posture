@@ -6,6 +6,8 @@ export interface PostureBaseline {
   calibrated: boolean;
   shoulderWidth: number;
   neckVerticalRatio: number;
+  tiltOffsetDeg?: number;   // Signed shoulder tilt measured while sitting straight (camera not level)
+  calibratedAt?: string;    // ISO timestamp of the calibration
 }
 
 export interface PostureThresholds {

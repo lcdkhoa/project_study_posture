@@ -15,6 +15,7 @@ export interface BoundingBox {
 export interface PoseMetrics {
   shoulderWidth: number;
   shoulderAngleDeg: number;
+  shoulderTiltSignedDeg?: number; // + = left shoulder lower in the image; used for camera-tilt offset
   neckVerticalRatio: number;
   centerX: number;
   box: BoundingBox;

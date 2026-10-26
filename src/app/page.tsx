@@ -17,6 +17,7 @@ import { useAppSettings } from '@/modules/storage/hooks/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
 import { defaultAlertSynthesizer } from '@/modules/posture/services/alert-synthesizer.ts';
+import { FAILURE_MESSAGES } from '@/modules/posture/services/calibration-guide.ts';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
 
 export default function LiveMonitoringPage() {
@@ -52,23 +53,6 @@ export default function LiveMonitoringPage() {
     detectInVideo,
   } = usePoseLandmarker();
 
-  // Posture Evaluator Hook
-  const {
-    mode,
-    setMode,
-    thresholds,
-    setThresholds,
-    delaySeconds,
-    setDelaySeconds,
-    baseline,
-    isCalibrating,
-    calibrationCountdown,
-    startCalibration,
-    evaluateFrame,
-    resetEvaluator,
-    lastResult,
-  } = usePostureEvaluator();
-
   // Session Telemetry Hook
   const {
     stats,
@@ -81,6 +65,41 @@ export default function LiveMonitoringPage() {
     buildSessionRecord,
   } = useSessionTelemetry();
 
+  // Posture Evaluator Hook
+  const {
+    mode,
+    setMode,
+    thresholds,
+    setThresholds,
+    delaySeconds,
+    setDelaySeconds,
+    baseline,
+    setBaseline,
+    calibration,
+    isCalibrating,
+    startCalibration,
+    cancelCalibration,
+    evaluateFrame,
+    resetEvaluator,
+    lastResult,
+  } = usePostureEvaluator({
+    onCalibrated: (b) => {
+      addLog('Đã hiệu chuẩn xong và lưu tư thế chuẩn của em.', 'success');
+      updateSettings({
+        personalBaseline: {
+          shoulderWidth: b.shoulderWidth,
+          neckVerticalRatio: b.neckVerticalRatio,
+          tiltOffsetDeg: b.tiltOffsetDeg ?? 0,
+          calibratedAt: b.calibratedAt ?? new Date().toISOString(),
+        },
+      });
+    },
+    onCalibrationFailed: (state) => {
+      if (state.failure) addLog(`Hiệu chuẩn chưa được: ${FAILURE_MESSAGES[state.failure]}`, 'alert');
+    },
+  });
+
+
   // Apply saved settings once they arrive from the server
   const settingsAppliedRef = useRef(false);
   useEffect(() => {
@@ -89,7 +108,11 @@ export default function LiveMonitoringPage() {
     setThresholds(settings.thresholds);
     setDelaySeconds(settings.detectionDelaySeconds);
     setIsMirrored(settings.mirrorCamera);
-  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored]);
+    if (settings.personalBaseline) {
+      // Reuse the saved calibration: no need to calibrate every time the app opens
+      setBaseline({ calibrated: true, ...settings.personalBaseline });
+    }
+  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setBaseline]);
 
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);
@@ -273,13 +296,6 @@ export default function LiveMonitoringPage() {
     videoRef,
   ]);
 
-  // Log calibration status changes
-  useEffect(() => {
-    if (baseline.calibrated) {
-      addLog('Đã hoàn tất hiệu chuẩn mẫu tư thế cá nhân.', 'success');
-    }
-  }, [baseline.calibrated, addLog]);
-
   // Status text for Header
   let statusText = 'Chưa bật Camera';
   if (isLoadingAi) statusText = 'Đang nạp AI WASM...';
@@ -315,9 +331,9 @@ export default function LiveMonitoringPage() {
             isLoadingAi={isLoadingAi}
             isMirrored={isMirrored}
             mode={mode}
-            isCalibrating={isCalibrating}
-            calibrationCountdown={calibrationCountdown}
+            calibration={calibration}
             isCalibrated={baseline.calibrated}
+            onCancelCalibration={cancelCalibration}
             evalResult={lastResult}
             delaySeconds={delaySeconds}
             cameraFacing={cameraPrefs.facing}

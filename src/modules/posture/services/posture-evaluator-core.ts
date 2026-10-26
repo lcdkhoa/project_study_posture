@@ -54,7 +54,9 @@ export function evaluatePersonalPosture(
 
   const proximityPct = Math.round((m.shoulderWidth / baseline.shoulderWidth) * 100);
   const neckPct = Math.round((m.neckVerticalRatio / baseline.neckVerticalRatio) * 100);
-  const tiltDeg = m.shoulderAngleDeg;
+  // Tilt relative to the calibrated sitting-straight angle cancels a laptop/camera that is not level
+  const signedTilt = m.shoulderTiltSignedDeg ?? m.shoulderAngleDeg;
+  const tiltDeg = Math.abs(signedTilt - (baseline.tiltOffsetDeg ?? 0));
 
   const isTilted = tiltDeg > thresholds.maxShoulderAngle;
   const isTooClose = proximityPct > thresholds.maxProximityRatio;

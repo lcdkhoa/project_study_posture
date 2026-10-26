@@ -1,4 +1,4 @@
-import { distance2D, angleDegrees, clamp } from '../../../lib/math-utils.ts';
+import { distance2D, angleDegrees, signedTiltDegrees, clamp } from '../../../lib/math-utils.ts';
 import type {
   NormalizedLandmark,
   PoseMetrics,
@@ -44,6 +44,7 @@ export function analyzeSinglePose(landmarks: NormalizedLandmark[]): PoseMetrics 
 
   // 2. Shoulder Tilt Angle
   const shoulderAngleDeg = angleDegrees(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
+  const shoulderTiltSignedDeg = signedTiltDegrees(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
 
   // 3. Intrinsic Neck Vertical Ratio
   const midShoulderX = (leftShoulder.x + rightShoulder.x) / 2;
@@ -66,6 +67,7 @@ export function analyzeSinglePose(landmarks: NormalizedLandmark[]): PoseMetrics 
   return {
     shoulderWidth,
     shoulderAngleDeg,
+    shoulderTiltSignedDeg,
     neckVerticalRatio,
     centerX: midShoulderX,
     box,

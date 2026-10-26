@@ -1,6 +1,13 @@
 import type { ViolationKind } from '../types/posture.types.ts';
 
-export type AlertClipKey = ViolationKind | 'generic' | 'classroom';
+export type AlertClipKey =
+  | ViolationKind
+  | 'generic'
+  | 'classroom'
+  | 'good-job'
+  | 'calib-start'
+  | 'calib-done'
+  | 'calib-retry';
 
 /**
  * Voice alert catalogue. Each key maps to an optional pre-recorded file
@@ -8,10 +15,14 @@ export type AlertClipKey = ViolationKind | 'generic' | 'classroom';
  */
 export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }> = {
   close: { label: 'Ngồi quá gần', text: 'Ngồi xa màn hình ra' },
-  tilt: { label: 'Lệch vai', text: 'Em ngồi cân hai vai lại nhé' },
+  tilt: { label: 'Lệch vai', text: 'Ngồi cân hai vai lại nhé' },
   slouch: { label: 'Cúi gục / gù', text: 'Ngồi thẳng lưng lên nhé' },
   generic: { label: 'Nhắc chung', text: 'Ngồi thẳng lưng lên nhé' },
   classroom: { label: 'Nhắc cả lớp', text: 'Các em chú ý tư thế ngồi nhé' },
+  'good-job': { label: 'Khen khi sửa đúng', text: 'Tốt lắm, giữ tư thế này nhé' },
+  'calib-start': { label: 'Bắt đầu hiệu chuẩn', text: 'Ngồi thẳng lưng, nhìn thẳng màn hình, giữ yên ba giây' },
+  'calib-done': { label: 'Hiệu chuẩn xong', text: 'Đã ghi nhớ tư thế chuẩn của em' },
+  'calib-retry': { label: 'Hiệu chuẩn lại', text: 'Chưa thấy rõ em, hãy ngồi vào giữa khung hình rồi thử lại' },
 };
 
 export const ALERT_CLIP_KEYS = Object.keys(ALERT_PHRASES) as AlertClipKey[];

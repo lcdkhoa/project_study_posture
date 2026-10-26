@@ -40,7 +40,9 @@ export function PersonalTelemetryPanel({
               : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
           }`}
         >
-          {baseline.calibrated ? 'Đã hiệu chuẩn cá nhân' : 'Mẫu cơ bản'}
+          {baseline.calibrated
+            ? `Đã hiệu chuẩn${baseline.calibratedAt ? ` · ${new Date(baseline.calibratedAt).toLocaleDateString('vi-VN')}` : ''}`
+            : 'Mẫu cơ bản (chưa hiệu chuẩn)'}
         </span>
       </div>
 

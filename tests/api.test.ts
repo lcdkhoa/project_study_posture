@@ -121,3 +121,23 @@ test('API /api/settings drops unknown keys and clamps values', async () => {
   assert.equal(data.cameraFacing, 'user');
   assert.equal(data.thresholds.maxShoulderAngle, 8);
 });
+
+test('API /api/settings stores a complete calibration baseline and can clear it', async () => {
+  const put = (body: unknown) =>
+    putSettings(new Request('http://localhost:3000/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+
+  const baseline = { shoulderWidth: 0.33, neckVerticalRatio: 0.58, tiltOffsetDeg: -2.5, calibratedAt: '2026-10-26T08:00:00.000Z' };
+  let data = await (await put({ personalBaseline: baseline })).json();
+  assert.deepEqual(data.personalBaseline, baseline);
+
+  // A partial baseline is ignored, the stored one stays
+  data = await (await put({ personalBaseline: { shoulderWidth: 0.5 } })).json();
+  assert.deepEqual(data.personalBaseline, baseline);
+
+  data = await (await put({ personalBaseline: null })).json();
+  assert.equal(data.personalBaseline, null);
+});

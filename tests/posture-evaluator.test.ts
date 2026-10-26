@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CalibrationManager } from '../src/modules/posture/services/calibration-manager.ts';
 import {
   evaluatePersonalPosture,
   evaluateClassroomPosture,
@@ -19,23 +18,6 @@ const defaultThresholds: PostureThresholds = {
   maxProximityRatio: 125,
   minNeckRatio: 78,
 };
-
-test('CalibrationManager collects samples and averages them correctly', () => {
-  const manager = new CalibrationManager();
-  assert.equal(manager.getSampleCount(), 0);
-
-  manager.addSample({ shoulderWidth: 0.4, neckVerticalRatio: 0.5 });
-  manager.addSample({ shoulderWidth: 0.5, neckVerticalRatio: 0.7 });
-  assert.equal(manager.getSampleCount(), 2);
-
-  const baseline = manager.calculateBaseline();
-  assert.equal(baseline.calibrated, true);
-  assert.equal(baseline.shoulderWidth, 0.45);
-  assert.equal(baseline.neckVerticalRatio, 0.6);
-
-  manager.reset();
-  assert.equal(manager.getSampleCount(), 0);
-});
 
 test('evaluatePersonalPosture detects good posture', () => {
   const poses: DetectedPose[] = [

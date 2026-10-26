@@ -20,3 +20,11 @@ export function angleDegrees(x1: number, y1: number, x2: number, y2: number): nu
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
+
+/**
+ * Signed angle in degrees of the segment relative to horizontal, in (-90, 90).
+ * Positive when (x1, y1) sits lower in the image than (x2, y2).
+ */
+export function signedTiltDegrees(x1: number, y1: number, x2: number, y2: number): number {
+  return Math.atan2(y1 - y2, Math.abs(x1 - x2)) * (180 / Math.PI);
+}

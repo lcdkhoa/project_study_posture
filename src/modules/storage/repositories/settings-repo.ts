@@ -58,6 +58,20 @@ export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
     patch.cameraDeviceId = raw.cameraDeviceId;
   }
 
+  if (raw.personalBaseline === null) {
+    patch.personalBaseline = null;
+  } else if (raw.personalBaseline && typeof raw.personalBaseline === 'object') {
+    const b = raw.personalBaseline as Record<string, unknown>;
+    const shoulderWidth = clampNumber(b.shoulderWidth, 0.04, 1);
+    const neckVerticalRatio = clampNumber(b.neckVerticalRatio, 0.05, 3);
+    const tiltOffsetDeg = clampNumber(b.tiltOffsetDeg, -20, 20);
+    const calibratedAt = typeof b.calibratedAt === 'string' && !Number.isNaN(Date.parse(b.calibratedAt)) ? b.calibratedAt : undefined;
+    // Only a complete baseline is stored; a partial one would mis-scale every measurement
+    if (shoulderWidth !== undefined && neckVerticalRatio !== undefined && tiltOffsetDeg !== undefined && calibratedAt) {
+      patch.personalBaseline = { shoulderWidth, neckVerticalRatio, tiltOffsetDeg, calibratedAt };
+    }
+  }
+
   return patch;
 }
 

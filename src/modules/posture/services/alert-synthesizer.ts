@@ -13,6 +13,7 @@ export class AlertSynthesizer {
   private volume: number = 0.8;
   // Clips confirmed missing (404 / undecodable) fall back to SpeechSynthesis
   private missingClips = new Set<AlertClipKey>();
+  private currentAudio: HTMLAudioElement | null = null;
 
   constructor(minIntervalMs: number = 5000) {
     this.minIntervalMs = minIntervalMs;
@@ -91,7 +92,11 @@ export class AlertSynthesizer {
       return;
     }
 
+    // A new message replaces the one still playing instead of talking over it
+    this.currentAudio?.pause();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     const audio = new Audio(alertClipUrl(clip));
+    this.currentAudio = audio;
     audio.volume = this.volume;
     audio.play().catch((err: DOMException) => {
       // Autoplay refusal is not a missing file; anything else means no usable clip

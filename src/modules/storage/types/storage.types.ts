@@ -12,6 +12,14 @@ export interface SystemSettings {
   cameraFacing: 'user' | 'environment'; // Camera trước / sau
   cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
   largeView: boolean;            // Bố cục khung camera lớn
+  personalBaseline?: SavedBaseline | null; // Tư thế chuẩn đã hiệu chuẩn (chế độ Cá nhân)
+}
+
+export interface SavedBaseline {
+  shoulderWidth: number;
+  neckVerticalRatio: number;
+  tiltOffsetDeg: number;
+  calibratedAt: string;
 }
 
 export interface SessionRecord {

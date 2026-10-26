@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvaluationResult, PostureMode } from '@/modules/posture/types/posture.types.ts';
 import type { CameraDevice, CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
+import type { CalibrationState } from '@/modules/posture/services/calibration-guide.ts';
+import { CalibrationOverlay } from './CalibrationOverlay.tsx';
 
 interface VideoContainerProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -11,8 +13,7 @@ interface VideoContainerProps {
   isLoadingAi: boolean;
   isMirrored: boolean;
   mode: PostureMode;
-  isCalibrating: boolean;
-  calibrationCountdown: number;
+  calibration: CalibrationState;
   isCalibrated: boolean;
   evalResult: EvaluationResult;
   delaySeconds: number;
@@ -24,6 +25,7 @@ interface VideoContainerProps {
   errorText?: string | null;
   onStartCamera: () => void;
   onStartCalibration: () => void;
+  onCancelCalibration: () => void;
   onToggleMirror: () => void;
   onSwitchFacing: () => void;
   onSelectDevice: (deviceId: string) => void;
@@ -86,8 +88,7 @@ export function VideoContainer({
   isLoadingAi,
   isMirrored,
   mode,
-  isCalibrating,
-  calibrationCountdown,
+  calibration,
   isCalibrated,
   evalResult,
   delaySeconds,
@@ -99,6 +100,7 @@ export function VideoContainer({
   errorText,
   onStartCamera,
   onStartCalibration,
+  onCancelCalibration,
   onToggleMirror,
   onSwitchFacing,
   onSelectDevice,
@@ -150,6 +152,8 @@ export function VideoContainer({
       ? 'Cột sống và khoảng cách mắt đang ở trạng thái tốt'
       : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt';
 
+  const isCalibrating = calibration.phase === 'positioning' || calibration.phase === 'sampling';
+  const showCalibration = calibration.phase !== 'idle';
   const noStudent = evalResult.annotatedPoses.length === 0 && !isCalibrating;
 
   if (noStudent) {
@@ -219,8 +223,8 @@ export function VideoContainer({
           </div>
         )}
 
-        {/* Live Posture Banner Overlay */}
-        {isActive && (
+        {/* Live Posture Banner Overlay (the calibration panel takes its place) */}
+        {isActive && !showCalibration && (
           <div
             className={`absolute top-4 left-4 right-4 flex items-center justify-between px-4 py-3 rounded-xl backdrop-blur-md border z-20 transition-all ${bannerClass}`}
           >
@@ -262,17 +266,9 @@ export function VideoContainer({
           </div>
         )}
 
-        {/* Calibration Countdown Overlay */}
-        {isCalibrating && (
-          <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center z-30 text-center p-6">
-            <div className="text-5xl font-extrabold text-indigo-400 mb-3 animate-bounce">
-              {calibrationCountdown}
-            </div>
-            <h3 className="text-xl font-bold text-white mb-1">Đang lấy mẫu tư thế chuẩn...</h3>
-            <p className="text-sm text-slate-300 max-w-sm">
-              Vui lòng ngồi thẳng lưng, mắt nhìn thẳng vào màn hình và giữ nguyên hai vai cân đối.
-            </p>
-          </div>
+        {/* Guided calibration over the live video */}
+        {isActive && (
+          <CalibrationOverlay calibration={calibration} onRetry={onStartCalibration} onClose={onCancelCalibration} />
         )}
       </div>
 
@@ -325,7 +321,11 @@ export function VideoContainer({
               icon="🎯"
               variant="success"
               label={isCalibrated ? 'Hiệu chuẩn lại' : 'Hiệu chuẩn tư thế (3s)'}
-              caption="Ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em"
+              caption={
+                isCalibrated
+                  ? 'Đã lưu tư thế chuẩn. Làm lại khi đổi chỗ ngồi hoặc dời máy'
+                  : 'Máy hướng dẫn em vào vị trí rồi ghi nhớ tư thế ngồi thẳng trong 3 giây'
+              }
               onClick={onStartCalibration}
               disabled={!isActive || isCalibrating}
             />
