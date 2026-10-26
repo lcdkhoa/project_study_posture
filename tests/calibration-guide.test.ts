@@ -135,3 +135,32 @@ test('tilt offset from calibration cancels a camera that is not level', () => {
   assert.equal(calibrated.telemetry?.isTilted, false);
   assert.equal(calibrated.telemetry?.shoulderAngleDeg, 4);
 });
+
+test('each framing problem gets its own voice line, a changed problem is announced sooner', () => {
+  const voices = (events: CalibrationEvent[]) =>
+    events.filter((e) => e.type === 'voice').map((e) => (e.type === 'voice' ? e.clip : ''));
+
+  let { state } = startCalibrationState();
+  // Off-center through the instruction: first prompt right after it ends
+  let r = run(state, 5, metrics({ centerX: 0.9 }));
+  assert.deepEqual(voices(r.events), ['calib-center']);
+
+  // Student moves to the middle but too close: announced after ~3s, not 8s
+  r = run(r.state, 3.5, metrics({ shoulderWidth: 0.8 }));
+  assert.deepEqual(voices(r.events), ['calib-too-close']);
+
+  // Same problem is repeated only every 8s
+  const same = run(r.state, 5, metrics({ shoulderWidth: 0.8 }));
+  assert.deepEqual(voices(same.events), []);
+
+  const far = run(same.state, 3.5, metrics({ shoulderWidth: 0.08 }));
+  assert.deepEqual(voices(far.events), ['calib-too-far']);
+});
+
+test('failing because the student moved plays calib-moving', () => {
+  let { state } = startCalibrationState();
+  ({ state } = run(state, 5, metrics()));
+  const r = run(state, 12, (i) => metrics({ shoulderWidth: Math.floor(i / 10) % 2 ? 0.5 : 0.35 }));
+  assert.equal(r.state.failure, 'moving');
+  assert.ok(r.events.some((e) => e.type === 'voice' && e.clip === 'calib-moving'));
+});
