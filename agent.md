@@ -179,3 +179,14 @@ npm run build
 - **Nếu muốn tích hợp Camera IP (RTSP/ONVIF):** Tạo adapter trong `modules/vision/hooks/use-camera-stream.ts` hỗ trợ luồng WebRTC từ media server thay vì chỉ gọi `getUserMedia`.
 - **Nếu muốn bổ sung phát hiện buồn ngủ (Drowsiness / Yawning):** Thêm MediaPipe FaceLandmarker hoặc phân tích mắt nhắm lâu trong `modules/vision/services/`, sau đó bổ sung chỉ số vào `modules/posture/types/posture.types.ts`.
 - **Nếu muốn xuất file PDF / Excel báo cáo KHKT:** Mở rộng service `modules/analytics/services/report-exporter.ts` tích hợp thư viện `jspdf` hoặc `xlsx`.
+
+---
+
+## 7. Offline, Âm Thanh & Bản Desktop (cập nhật 2026-10-26)
+
+- **Offline:** `scripts/prepare-assets.mjs` (chạy ở `postinstall`/`predev`/`prebuild`) chép WASM của đúng phiên bản `@mediapipe/tasks-vision` đã cài vào `public/mediapipe/wasm` (không commit). Model `public/models/pose_landmarker_lite.task` được commit. `use-pose-landmarker.ts` nạp file nội bộ trước, CDN chỉ là dự phòng; hằng `MEDIAPIPE_VERSION` phải trùng version trong `package.json` (có test kiểm tra). Font Inter dùng `@fontsource-variable/inter`, không gọi Google Fonts.
+- **Thư mục dữ liệu:** mọi repository đọc `POSTURE_DATA_DIR` lúc gọi (`modules/storage/data-dir.ts`), mặc định `./data`. Test API dùng thư mục tạm; KHÔNG để test ghi vào `data/`. Id phiên học phải qua `isSafeId` (chống path traversal).
+- **Cảnh báo:** `EvaluationResult.newAlerts` chỉ có phần tử ở frame vi phạm vượt ngưỡng trễ (rising edge) → mỗi đợt vi phạm đếm 1 lần. Dùng `violationKinds` (`close`/`tilt`/`slouch`), không so khớp chuỗi tiếng Việt. Giọng nói phát `public/audio/<key>.mp3` (`alert-phrases.ts`), thiếu file thì dùng SpeechSynthesis.
+- **Cài đặt:** `useAppSettings` tải/lưu `/api/settings` (debounce). Body PUT đi qua `sanitizeSettingsPatch`.
+- **Desktop:** `next.config.ts` dùng `output: "standalone"`; `postbuild` chép static/public vào `.next/standalone`. `electron/main.cjs` chạy server đó bằng `utilityProcess` trên `127.0.0.1:<cổng ngẫu nhiên>` (secure context → camera không cần HTTPS), dữ liệu ở `userData/data`. `scripts/after-pack.cjs` chép server vào `resources/server` (electron-builder tự bỏ `node_modules`/`.next` khỏi extraResources). Build: `npm run desktop:win`; CI: `.github/workflows/desktop-windows.yml`.
+- **Hiệu chuẩn có hướng dẫn:** `modules/posture/services/calibration-guide.ts` là máy trạng thái thuần (positioning → sampling → done/failed) chạy theo từng frame trong `usePostureEvaluator`. Kiểm tra khung hình (`checkFraming`), đếm lại khi học sinh cử động, từ chối mẫu khi đang cúi (`minUprightNeckRatio`) hoặc vai lệch nhiều, và lưu `tiltOffsetDeg` để bù máy đặt nghiêng. Baseline lưu trong `settings.personalBaseline` và được nạp lại khi mở app. Khi học sinh sửa tư thế sau cảnh báo, app phát `good-job` (tối đa 1 lần/20 giây).

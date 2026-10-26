@@ -8,17 +8,44 @@ import type {
   PostureThresholds,
   EvaluationResult,
 } from '../types/posture.types.ts';
-import { CalibrationManager } from '../services/calibration-manager.ts';
 import {
   evaluatePersonalPosture,
   evaluateClassroomPosture,
+  pickPrimaryPose,
+  EMPTY_EVALUATION,
 } from '../services/posture-evaluator-core.ts';
+import {
+  IDLE_CALIBRATION,
+  isCalibrationActive,
+  startCalibrationState,
+  stepCalibration,
+  type CalibrationEvent,
+  type CalibrationState,
+} from '../services/calibration-guide.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
+import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
+
+export const DEFAULT_BASELINE: PostureBaseline = {
+  calibrated: false,
+  shoulderWidth: 0.35,
+  neckVerticalRatio: 0.56,
+  tiltOffsetDeg: 0,
+};
+
+// Praise at most this often so it never becomes noise
+const GOOD_JOB_COOLDOWN_MS = 20000;
+
+interface AudioOptions {
+  soundEnabled: boolean;
+  speechEnabled: boolean;
+}
 
 export function usePostureEvaluator(initialOptions?: {
   defaultMode?: PostureMode;
   initialThresholds?: PostureThresholds;
   delaySeconds?: number;
+  onCalibrated?: (baseline: PostureBaseline) => void;
+  onCalibrationFailed?: (state: CalibrationState) => void;
 }) {
   const [mode, setMode] = useState<PostureMode>(initialOptions?.defaultMode || 'personal');
   const [thresholds, setThresholds] = useState<PostureThresholds>(
@@ -30,76 +57,85 @@ export function usePostureEvaluator(initialOptions?: {
   );
   const [delaySeconds, setDelaySeconds] = useState<number>(initialOptions?.delaySeconds || 3);
 
-  const [baseline, setBaseline] = useState<PostureBaseline>({
-    calibrated: false,
-    shoulderWidth: 0.35,
-    neckVerticalRatio: 0.56,
-  });
+  const [baseline, setBaseline] = useState<PostureBaseline>(DEFAULT_BASELINE);
 
-  const [isCalibrating, setIsCalibrating] = useState<boolean>(false);
-  const [calibrationCountdown, setCalibrationCountdown] = useState<number>(3);
-  const calibManagerRef = useRef<CalibrationManager>(new CalibrationManager());
+  // Calibration runs frame by frame; the ref is the source of truth inside the RAF loop
+  const calibRef = useRef<CalibrationState>(IDLE_CALIBRATION);
+  const [calibration, setCalibration] = useState<CalibrationState>(IDLE_CALIBRATION);
+  const callbacksRef = useRef(initialOptions);
+  callbacksRef.current = initialOptions;
+  const pendingStartVoiceRef = useRef(false);
 
   // Mutable timers for frame-rate independent tracking
   const badDurationRef = useRef<number>(0);
   const studentTimersRef = useRef<Record<string, number>>({});
+  const wasConfirmedRef = useRef<boolean>(false);
+  const lastGoodJobRef = useRef<number>(-Infinity);
 
-  const [lastResult, setLastResult] = useState<EvaluationResult>({
-    annotatedPoses: [],
-    hasViolation: false,
-    isConfirmedViolation: false,
-    violationDuration: 0,
-    reasons: [],
-    violatingStudents: [],
-  });
+  const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
 
-  // Calibration action
-  const startCalibration = useCallback(() => {
-    if (mode !== 'personal' || isCalibrating) return;
+  const updateCalibration = useCallback((next: CalibrationState) => {
+    calibRef.current = next;
+    setCalibration(next);
+  }, []);
 
-    calibManagerRef.current.reset();
-    setIsCalibrating(true);
-    setCalibrationCountdown(3);
+  const speak = useCallback((clip: keyof typeof ALERT_PHRASES, options: AudioOptions) => {
+    if (options.speechEnabled) defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
+  }, []);
 
-    let count = 3;
-    const interval = setInterval(() => {
-      count--;
-      if (count > 0) {
-        setCalibrationCountdown(count);
-      } else {
-        clearInterval(interval);
-        const newBaseline = calibManagerRef.current.calculateBaseline();
-        setBaseline(newBaseline);
-        setIsCalibrating(false);
+  const handleCalibrationEvents = useCallback(
+    (events: CalibrationEvent[], options: AudioOptions) => {
+      for (const ev of events) {
+        if (ev.type === 'voice') speak(ev.clip, options);
+        if (ev.type === 'completed') {
+          setBaseline(ev.baseline);
+          badDurationRef.current = 0;
+          callbacksRef.current?.onCalibrated?.(ev.baseline);
+        }
+        if (ev.type === 'failed') callbacksRef.current?.onCalibrationFailed?.(calibRef.current);
       }
-    }, 1000);
-  }, [mode, isCalibrating]);
+    },
+    [speak]
+  );
+
+  // Calibration action: the instruction voice plays on the next frame (needs audio options)
+  const startCalibration = useCallback(() => {
+    if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
+    const { state } = startCalibrationState();
+    pendingStartVoiceRef.current = true;
+    updateCalibration(state);
+  }, [mode, updateCalibration]);
+
+  const cancelCalibration = useCallback(() => {
+    pendingStartVoiceRef.current = false;
+    updateCalibration({ ...IDLE_CALIBRATION });
+  }, [updateCalibration]);
 
   // Frame evaluation step called per requestAnimationFrame
   const evaluateFrame = useCallback(
-    (
-      detectedPoses: DetectedPose[],
-      dt: number,
-      isMirrored: boolean,
-      options: { soundEnabled: boolean; speechEnabled: boolean }
-    ): EvaluationResult => {
-      // If currently calibrating in personal mode, collect samples
-      if (isCalibrating && detectedPoses.length > 0) {
-        calibManagerRef.current.addSample(detectedPoses[0].metrics);
-        const calibResult: EvaluationResult = {
-          annotatedPoses: detectedPoses.map((p) => ({
-            ...p,
-            isViolating: false,
-            label: 'Đang hiệu chuẩn...',
-          })),
-          hasViolation: false,
-          isConfirmedViolation: false,
-          violationDuration: 0,
-          reasons: [],
-          violatingStudents: [],
-        };
-        setLastResult(calibResult);
-        return calibResult;
+    (detectedPoses: DetectedPose[], dt: number, isMirrored: boolean, options: AudioOptions): EvaluationResult => {
+      const primary = pickPrimaryPose(detectedPoses);
+      const calib = calibRef.current;
+
+      if (calib.phase !== 'idle' && calib.phase !== 'failed') {
+        if (pendingStartVoiceRef.current) {
+          pendingStartVoiceRef.current = false;
+          handleCalibrationEvents(startCalibrationState().events, options);
+        }
+        const { state, events } = stepCalibration(calib, primary?.metrics, dt);
+        if (state !== calib) updateCalibration(state);
+        handleCalibrationEvents(events, options);
+
+        if (isCalibrationActive(state)) {
+          const calibResult: EvaluationResult = {
+            ...EMPTY_EVALUATION,
+            annotatedPoses: primary
+              ? [{ ...primary, isViolating: false, isWarning: !!state.issue, label: 'Đang hiệu chuẩn...' }]
+              : [],
+          };
+          setLastResult(calibResult);
+          return calibResult;
+        }
       }
 
       let res: EvaluationResult;
@@ -116,11 +152,22 @@ export function usePostureEvaluator(initialOptions?: {
         badDurationRef.current = res.violationDuration;
 
         if (res.isConfirmedViolation) {
-          const spoken = res.reasons.length > 0 ? res.reasons[0] : 'Vui lòng ngồi thẳng lưng lên';
-          defaultAlertSynthesizer.triggerFeedback(spoken, {
+          const { clip, text } = pickAlertClip('personal', res.violationKinds);
+          defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
+            clip,
           });
+        } else if (wasConfirmedRef.current && !res.hasViolation && res.annotatedPoses.length > 0) {
+          // The student fixed their posture after an alert: encourage them
+          const now = performance.now();
+          if (now - lastGoodJobRef.current >= GOOD_JOB_COOLDOWN_MS) {
+            lastGoodJobRef.current = now;
+            speak('good-job', options);
+          }
+        }
+        if (res.isConfirmedViolation || !res.hasViolation) {
+          wasConfirmedRef.current = res.isConfirmedViolation;
         }
       } else {
         res = evaluateClassroomPosture(
@@ -132,11 +179,13 @@ export function usePostureEvaluator(initialOptions?: {
           isMirrored
         );
 
-        if (res.isConfirmedViolation && res.violatingStudents.length > 0) {
-          const firstStudent = res.violatingStudents[0].split('(')[0].trim();
-          defaultAlertSynthesizer.triggerFeedback(`Chú ý tư thế ngồi của ${firstStudent}`, {
+        const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
+        if (res.isConfirmedViolation && firstViolator) {
+          const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId);
+          defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
+            clip,
           });
         }
       }
@@ -144,20 +193,14 @@ export function usePostureEvaluator(initialOptions?: {
       setLastResult(res);
       return res;
     },
-    [mode, baseline, thresholds, delaySeconds, isCalibrating]
+    [mode, baseline, thresholds, delaySeconds, handleCalibrationEvents, updateCalibration, speak]
   );
 
   const resetEvaluator = useCallback(() => {
     badDurationRef.current = 0;
     studentTimersRef.current = {};
-    setLastResult({
-      annotatedPoses: [],
-      hasViolation: false,
-      isConfirmedViolation: false,
-      violationDuration: 0,
-      reasons: [],
-      violatingStudents: [],
-    });
+    wasConfirmedRef.current = false;
+    setLastResult(EMPTY_EVALUATION);
   }, []);
 
   return {
@@ -169,9 +212,10 @@ export function usePostureEvaluator(initialOptions?: {
     setDelaySeconds,
     baseline,
     setBaseline,
-    isCalibrating,
-    calibrationCountdown,
+    calibration,
+    isCalibrating: isCalibrationActive(calibration),
     startCalibration,
+    cancelCalibration,
     evaluateFrame,
     resetEvaluator,
     lastResult,

@@ -32,7 +32,7 @@ export function SensitivitySliders({
           <span className="text-slate-500 group-open:rotate-180 transition-transform">▼</span>
         </summary>
         <div className="mt-3 space-y-3 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
-          <div>
+          <div title="Vai nghiêng quá số độ này thì tính là lệch vai">
             <div className="flex justify-between mb-1">
               <span>Góc lệch vai tối đa (Cả 2 chế độ):</span>
               <span className="text-white font-mono">{thresholds.maxShoulderAngle}°</span>
@@ -45,9 +45,10 @@ export function SensitivitySliders({
               onChange={(e) => handleShoulderChange(Number(e.target.value))}
               className="w-full accent-indigo-500 cursor-pointer"
             />
+            <p className="text-[11px] text-slate-500">Số nhỏ = nhắc khi vai hơi nghiêng. Số lớn = chỉ nhắc khi lệch nhiều.</p>
           </div>
 
-          <div>
+          <div title="Vai to hơn tư thế chuẩn quá % này nghĩa là em đang ngồi quá gần">
             <div className="flex justify-between mb-1">
               <span>Ngưỡng cúi sát màn hình (Chế độ cá nhân):</span>
               <span className="text-white font-mono">{thresholds.maxProximityRatio}%</span>
@@ -60,9 +61,10 @@ export function SensitivitySliders({
               onChange={(e) => handleDistChange(Number(e.target.value))}
               className="w-full accent-indigo-500 cursor-pointer"
             />
+            <p className="text-[11px] text-slate-500">Số nhỏ = nhắc sớm khi em nhích lại gần màn hình.</p>
           </div>
 
-          <div>
+          <div title="Khoảng cách đầu–vai còn dưới % này so với chuẩn thì tính là gù/cúi gục">
             <div className="flex justify-between mb-1">
               <span>Ngưỡng gù/cúi gục đầu (% chiều cao cổ còn lại):</span>
               <span className="text-white font-mono">{thresholds.minNeckRatio}%</span>
@@ -75,6 +77,7 @@ export function SensitivitySliders({
               onChange={(e) => handleSlouchChange(Number(e.target.value))}
               className="w-full accent-indigo-500 cursor-pointer"
             />
+            <p className="text-[11px] text-slate-500">Số lớn = nhắc ngay khi hơi cúi đầu. Số nhỏ = chỉ nhắc khi gục hẳn.</p>
           </div>
         </div>
       </details>

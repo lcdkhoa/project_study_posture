@@ -12,6 +12,8 @@ interface HeaderProps {
   isAiRunning?: boolean;
   soundEnabled?: boolean;
   onToggleSound?: (enabled: boolean) => void;
+  speechEnabled?: boolean;
+  onToggleSpeech?: (enabled: boolean) => void;
 }
 
 export function Header({
@@ -21,6 +23,8 @@ export function Header({
   isAiRunning = false,
   soundEnabled = true,
   onToggleSound,
+  speechEnabled = true,
+  onToggleSpeech,
 }: HeaderProps) {
   const pathname = usePathname();
 
@@ -93,6 +97,7 @@ export function Header({
           <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
             <button
               id="mode-personal-btn"
+              title="Theo dõi 1 học sinh ngồi trước máy, có hiệu chuẩn tư thế riêng"
               onClick={() => onModeChange('personal')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
                 mode === 'personal'
@@ -104,6 +109,7 @@ export function Header({
             </button>
             <button
               id="mode-classroom-btn"
+              title="Theo dõi tối đa 6 học sinh cùng lúc qua một camera"
               onClick={() => onModeChange('classroom')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
                 mode === 'classroom'
@@ -130,16 +136,36 @@ export function Header({
             <span className="hidden sm:inline">{statusText}</span>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-700/80 text-xs font-medium transition select-none">
-            <input
-              type="checkbox"
-              id="sound-toggle"
-              checked={soundEnabled}
-              onChange={(e) => onToggleSound?.(e.target.checked)}
-              className="accent-indigo-500 rounded"
-            />
-            <span className="hidden sm:inline">Âm thanh</span>
-          </label>
+          {onToggleSound && (
+            <label
+              title="Bật/tắt tiếng beep khi phát hiện ngồi sai"
+              className="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-700/80 text-xs font-medium transition select-none"
+            >
+              <input
+                type="checkbox"
+                id="sound-toggle"
+                checked={soundEnabled}
+                onChange={(e) => onToggleSound(e.target.checked)}
+                className="accent-indigo-500 rounded"
+              />
+              <span>🔔<span className="hidden sm:inline"> Beep</span></span>
+            </label>
+          )}
+          {onToggleSpeech && (
+            <label
+              title="Bật/tắt giọng nói nhắc nhở tiếng Việt"
+              className="flex items-center gap-2 cursor-pointer bg-slate-800/80 hover:bg-slate-700/80 px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-700/80 text-xs font-medium transition select-none"
+            >
+              <input
+                type="checkbox"
+                id="speech-toggle"
+                checked={speechEnabled}
+                onChange={(e) => onToggleSpeech(e.target.checked)}
+                className="accent-indigo-500 rounded"
+              />
+              <span>🗣️<span className="hidden sm:inline"> Giọng nói</span></span>
+            </label>
+          )}
         </div>
       </div>
     </header>

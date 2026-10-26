@@ -97,3 +97,10 @@ test('sortStudentsLeftToRight sorts correctly in normal and mirrored modes', () 
   assert.equal(sortedMirrored[0].metrics.centerX, 0.8);
   assert.equal(sortedMirrored[1].metrics.centerX, 0.2);
 });
+
+test('signed shoulder tilt is positive when the left shoulder is lower', async () => {
+  const { signedTiltDegrees } = await import('../src/lib/math-utils.ts');
+  assert.ok(signedTiltDegrees(0.6, 0.55, 0.4, 0.5) > 0);
+  assert.ok(signedTiltDegrees(0.6, 0.5, 0.4, 0.55) < 0);
+  assert.equal(Math.round(signedTiltDegrees(0.6, 0.5, 0.4, 0.5)), 0);
+});

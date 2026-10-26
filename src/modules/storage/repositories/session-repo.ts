@@ -1,16 +1,25 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { JsonFileAdapter } from '../adapters/json-file-adapter.ts';
+import { resolveDataPath, isSafeId } from '../data-dir.ts';
 import type { SessionRecord, SessionSummary } from '../types/storage.types.ts';
 
 export class SessionRepository {
-  private baseDir: string;
+  private customDir?: string;
 
-  constructor(baseDir: string = 'data/sessions') {
-    this.baseDir = baseDir;
+  constructor(baseDir?: string) {
+    this.customDir = baseDir;
+  }
+
+  // Resolved per call so POSTURE_DATA_DIR set at runtime is honoured
+  private get baseDir(): string {
+    return this.customDir ?? resolveDataPath('sessions');
   }
 
   private getSessionPath(id: string): string {
+    if (!isSafeId(id)) {
+      throw new Error(`Invalid session id: ${id}`);
+    }
     return path.join(this.baseDir, `${id}.json`);
   }
 
@@ -28,6 +37,7 @@ export class SessionRepository {
   }
 
   async getSession(id: string): Promise<SessionRecord | null> {
+    if (!isSafeId(id)) return null;
     const filePath = this.getSessionPath(id);
     const resolvedPath = path.isAbsolute(filePath)
       ? filePath
@@ -81,6 +91,7 @@ export class SessionRepository {
   }
 
   async deleteSession(id: string): Promise<boolean> {
+    if (!isSafeId(id)) return false;
     const filePath = this.getSessionPath(id);
     return await JsonFileAdapter.deleteFile(filePath);
   }

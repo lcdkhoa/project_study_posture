@@ -1,12 +1,17 @@
 import path from 'node:path';
 import { JsonFileAdapter } from '../adapters/json-file-adapter.ts';
+import { resolveDataPath } from '../data-dir.ts';
 import type { StudentProfile } from '../types/storage.types.ts';
 
 export class StudentRepository {
-  private baseDir: string;
+  private customDir?: string;
 
-  constructor(baseDir: string = 'data/students') {
-    this.baseDir = baseDir;
+  constructor(baseDir?: string) {
+    this.customDir = baseDir;
+  }
+
+  private get baseDir(): string {
+    return this.customDir ?? resolveDataPath('students');
   }
 
   private getClassFilePath(className: string): string {

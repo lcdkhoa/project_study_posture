@@ -1,5 +1,4 @@
-import { defaultSettingsRepo } from '../../../modules/storage/repositories/settings-repo.ts';
-import type { SystemSettings } from '../../../modules/storage/types/storage.types.ts';
+import { defaultSettingsRepo, sanitizeSettingsPatch } from '../../../modules/storage/repositories/settings-repo.ts';
 
 export async function GET() {
   try {
@@ -12,8 +11,8 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const body = (await request.json()) as Partial<SystemSettings>;
-    const updated = await defaultSettingsRepo.updateSettings(body);
+    const body = await request.json();
+    const updated = await defaultSettingsRepo.updateSettings(sanitizeSettingsPatch(body));
     return Response.json(updated);
   } catch (error: any) {
     return Response.json({ error: error.message }, { status: 400 });

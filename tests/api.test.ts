@@ -5,7 +5,16 @@ import { GET as getSessions, POST as postSession } from '../src/app/api/sessions
 import { GET as getSessionById, DELETE as deleteSessionById } from '../src/app/api/sessions/[id]/route.ts';
 import { GET as getStudents, POST as postStudent } from '../src/app/api/students/route.ts';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+
+// Route handlers resolve the data folder per call, so this keeps tests off the real data/
+const tmpDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'posture-api-'));
+process.env.POSTURE_DATA_DIR = tmpDataDir;
+
+test.after(async () => {
+  await fs.rm(tmpDataDir, { recursive: true, force: true });
+});
 
 test('API /api/settings handles GET and PUT', async () => {
   const getRes = await getSettings();
@@ -82,4 +91,53 @@ test('API /api/students handles GET and POST', async () => {
   assert.equal(getRes.status, 200);
   const data = await getRes.json();
   assert.ok(data.students.some((s: any) => s.id === 'HS99'));
+});
+
+test('API /api/sessions/[id] rejects path traversal ids', async () => {
+  for (const id of ['../settings', '..\\settings', 'a/b', '.']) {
+    const getRes = await getSessionById(new Request('http://localhost:3000/api/sessions/x'), {
+      params: Promise.resolve({ id }),
+    });
+    assert.equal(getRes.status, 400, `GET should reject ${id}`);
+    const delRes = await deleteSessionById(new Request('http://localhost:3000/api/sessions/x'), {
+      params: Promise.resolve({ id }),
+    });
+    assert.equal(delRes.status, 400, `DELETE should reject ${id}`);
+  }
+  // settings.json must still be there
+  await fs.access(path.join(tmpDataDir, 'settings.json'));
+});
+
+test('API /api/settings drops unknown keys and clamps values', async () => {
+  const putReq = new Request('http://localhost:3000/api/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alertVolume: 7, hacked: true, cameraFacing: 'sideways', thresholds: { maxShoulderAngle: 'x' } }),
+  });
+  const putRes = await putSettings(putReq);
+  const data = await putRes.json();
+  assert.equal(data.alertVolume, 1);
+  assert.equal(data.hacked, undefined);
+  assert.equal(data.cameraFacing, 'user');
+  assert.equal(data.thresholds.maxShoulderAngle, 8);
+});
+
+test('API /api/settings stores a complete calibration baseline and can clear it', async () => {
+  const put = (body: unknown) =>
+    putSettings(new Request('http://localhost:3000/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+
+  const baseline = { shoulderWidth: 0.33, neckVerticalRatio: 0.58, tiltOffsetDeg: -2.5, calibratedAt: '2026-10-26T08:00:00.000Z' };
+  let data = await (await put({ personalBaseline: baseline })).json();
+  assert.deepEqual(data.personalBaseline, baseline);
+
+  // A partial baseline is ignored, the stored one stays
+  data = await (await put({ personalBaseline: { shoulderWidth: 0.5 } })).json();
+  assert.deepEqual(data.personalBaseline, baseline);
+
+  data = await (await put({ personalBaseline: null })).json();
+  assert.equal(data.personalBaseline, null);
 });

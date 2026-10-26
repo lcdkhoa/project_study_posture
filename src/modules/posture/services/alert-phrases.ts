@@ -1,0 +1,57 @@
+import type { ViolationKind } from '../types/posture.types.ts';
+
+export type AlertClipKey =
+  | ViolationKind
+  | 'generic'
+  | 'classroom'
+  | 'good-job'
+  | 'calib-start'
+  | 'calib-done'
+  | 'calib-retry';
+
+/**
+ * Voice alert catalogue. Each key maps to an optional pre-recorded file
+ * public/audio/<key>.mp3; the text is spoken by the browser when the file is missing.
+ */
+export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }> = {
+  close: { label: 'Ngồi quá gần', text: 'Ngồi xa màn hình ra' },
+  tilt: { label: 'Lệch vai', text: 'Ngồi cân hai vai lại nhé' },
+  slouch: { label: 'Cúi gục / gù', text: 'Ngồi thẳng lưng lên nhé' },
+  generic: { label: 'Nhắc chung', text: 'Ngồi thẳng lưng lên nhé' },
+  classroom: { label: 'Nhắc cả lớp', text: 'Các em chú ý tư thế ngồi nhé' },
+  'good-job': { label: 'Khen khi sửa đúng', text: 'Tốt lắm, giữ tư thế này nhé' },
+  'calib-start': { label: 'Bắt đầu hiệu chuẩn', text: 'Ngồi thẳng lưng, nhìn thẳng màn hình, giữ yên ba giây' },
+  'calib-done': { label: 'Hiệu chuẩn xong', text: 'Đã ghi nhớ tư thế chuẩn của em' },
+  'calib-retry': { label: 'Hiệu chuẩn lại', text: 'Chưa thấy rõ em, hãy ngồi vào giữa khung hình rồi thử lại' },
+};
+
+export const ALERT_CLIP_KEYS = Object.keys(ALERT_PHRASES) as AlertClipKey[];
+
+export function alertClipUrl(key: AlertClipKey): string {
+  return `/audio/${key}.mp3`;
+}
+
+/**
+ * Chooses which clip to play for the current violation.
+ * Personal mode speaks the first violation kind; classroom names the student when using TTS.
+ */
+export function pickAlertClip(
+  mode: 'personal' | 'classroom',
+  kinds: ViolationKind[],
+  studentId?: string
+): { clip: AlertClipKey; text: string } {
+  if (mode === 'classroom') {
+    return {
+      clip: 'classroom',
+      text: studentId ? `Chú ý tư thế ngồi của ${studentId}` : ALERT_PHRASES.classroom.text,
+    };
+  }
+  const clip: AlertClipKey = kinds[0] ?? 'generic';
+  return { clip, text: ALERT_PHRASES[clip].text };
+}
+
+export const VIOLATION_LABELS: Record<ViolationKind, string> = {
+  close: 'Ngồi quá gần',
+  tilt: 'Lệch vai',
+  slouch: 'Gù/Cúi gục',
+};

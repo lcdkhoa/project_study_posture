@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { SessionStats, LogEntry } from '../types/analytics.types.ts';
 import type { SessionRecord } from '../../storage/types/storage.types.ts';
-import type { PostureMode } from '../../posture/types/posture.types.ts';
+import type { PostureMode, AlertEvent } from '../../posture/types/posture.types.ts';
 
 export function useSessionTelemetry() {
   const [stats, setStats] = useState<SessionStats>({
@@ -15,14 +15,8 @@ export function useSessionTelemetry() {
     slouchCount: 0,
   });
 
-  const [logs, setLogs] = useState<LogEntry[]>([
-    {
-      id: 'init',
-      timestamp: new Date().toLocaleTimeString('vi-VN'),
-      message: 'Hệ thống AI Posture Guard sẵn sàng.',
-      type: 'info',
-    },
-  ]);
+  // Starts empty: a timestamp rendered on the server would not match the client (hydration error)
+  const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const startTimeRef = useRef<string>(new Date().toISOString());
 
@@ -37,39 +31,29 @@ export function useSessionTelemetry() {
     setLogs((prev) => [newEntry, ...prev.slice(0, 99)]); // Keep last 100 logs
   }, []);
 
-  const updateTick = useCallback(
-    (
-      dt: number,
-      isBad: boolean,
-      violations?: { close?: boolean; tilt?: boolean; slouch?: boolean; alertTriggered?: boolean }
-    ) => {
-      setStats((prev) => {
-        const totalSeconds = prev.totalSeconds + dt;
-        const badSeconds = isBad ? prev.badSeconds + dt : prev.badSeconds;
-        let alertCount = prev.alertCount;
-        let closeCount = prev.closeCount;
-        let tiltCount = prev.tiltCount;
-        let slouchCount = prev.slouchCount;
+  useEffect(() => {
+    addLog('Hệ thống AI Posture Guard sẵn sàng.', 'info');
+  }, [addLog]);
 
-        if (violations?.alertTriggered) {
-          alertCount++;
-          if (violations.close) closeCount++;
-          if (violations.tilt) tiltCount++;
-          if (violations.slouch) slouchCount++;
-        }
+  const updateTick = useCallback((dt: number, isBad: boolean, newAlerts: AlertEvent[] = []) => {
+    setStats((prev) => {
+      const next: SessionStats = {
+        ...prev,
+        totalSeconds: prev.totalSeconds + dt,
+        badSeconds: isBad ? prev.badSeconds + dt : prev.badSeconds,
+      };
 
-        return {
-          totalSeconds,
-          badSeconds,
-          alertCount,
-          closeCount,
-          tiltCount,
-          slouchCount,
-        };
-      });
-    },
-    []
-  );
+      // One alert per violation episode (rising edge), never per frame
+      for (const alert of newAlerts) {
+        next.alertCount++;
+        if (alert.kinds.includes('close')) next.closeCount++;
+        if (alert.kinds.includes('tilt')) next.tiltCount++;
+        if (alert.kinds.includes('slouch')) next.slouchCount++;
+      }
+
+      return next;
+    });
+  }, []);
 
   const resetStats = useCallback(() => {
     setStats({
