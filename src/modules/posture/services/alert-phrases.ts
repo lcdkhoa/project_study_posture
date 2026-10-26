@@ -7,7 +7,11 @@ export type AlertClipKey =
   | 'good-job'
   | 'calib-start'
   | 'calib-done'
-  | 'calib-retry';
+  | 'calib-retry'
+  | 'calib-moving'
+  | 'calib-too-close'
+  | 'calib-too-far'
+  | 'calib-center';
 
 /**
  * Voice alert catalogue. Each key maps to an optional pre-recorded file
@@ -23,6 +27,10 @@ export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }
   'calib-start': { label: 'Bắt đầu hiệu chuẩn', text: 'Ngồi thẳng lưng, nhìn thẳng màn hình, giữ yên ba giây' },
   'calib-done': { label: 'Hiệu chuẩn xong', text: 'Đã ghi nhớ tư thế chuẩn của em' },
   'calib-retry': { label: 'Hiệu chuẩn lại', text: 'Chưa thấy rõ em, hãy ngồi vào giữa khung hình rồi thử lại' },
+  'calib-moving': { label: 'Hiệu chuẩn: cử động', text: 'Em cử động nhiều quá, ngồi yên rồi thử lại nhé' },
+  'calib-too-close': { label: 'Hiệu chuẩn: quá gần', text: 'Em ngồi gần quá, lùi ra xa camera một chút' },
+  'calib-too-far': { label: 'Hiệu chuẩn: quá xa', text: 'Em ngồi xa quá, nhích lại gần camera hơn' },
+  'calib-center': { label: 'Hiệu chuẩn: vào giữa', text: 'Em dịch vào giữa khung hình nhé' },
 };
 
 export const ALERT_CLIP_KEYS = Object.keys(ALERT_PHRASES) as AlertClipKey[];

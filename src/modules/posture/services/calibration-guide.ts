@@ -27,7 +27,8 @@ export interface CalibrationState {
   phaseElapsed: number;      // seconds spent in the current phase
   stableFor: number;         // seconds framing has been OK (positioning)
   missingFor: number;        // seconds without a usable pose (sampling)
-  sinceRetryPrompt: number;  // seconds since the last "retry" voice prompt
+  sinceRetryPrompt: number;  // seconds since the last framing voice prompt
+  promptedIssue?: FramingIssue; // issue the last framing prompt was about
   samples: CalibrationSampleMetrics[];
   restarts: number;
   issue?: FramingIssue;
@@ -42,6 +43,7 @@ export interface CalibrationConfig {
   sampleSeconds: number;
   maxRestarts: number;
   retryPromptEverySeconds: number;
+  changedIssuePromptSeconds: number; // a different problem may be announced sooner
   doneDisplaySeconds: number;
   // Movement tolerance while sampling
   maxWidthDeviation: number;     // relative
@@ -58,6 +60,7 @@ export const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
   sampleSeconds: 3,
   maxRestarts: 3,
   retryPromptEverySeconds: 8,
+  changedIssuePromptSeconds: 3,
   doneDisplaySeconds: 2.5,
   maxWidthDeviation: 0.12,
   maxNeckDeviation: 0.1,
@@ -148,10 +151,18 @@ export function finishCalibration(
   };
 }
 
+/** Voice line that tells the student how to fix each framing problem. */
+export const FRAMING_CLIPS: Record<FramingIssue, AlertClipKey> = {
+  'no-person': 'calib-retry',
+  'off-center': 'calib-center',
+  'too-far': 'calib-too-far',
+  'too-close': 'calib-too-close',
+};
+
 const FAILURE_CLIPS: Record<CalibrationFailure, AlertClipKey> = {
   'not-framed': 'calib-retry',
   'too-few-samples': 'calib-retry',
-  moving: 'calib-retry',
+  moving: 'calib-moving',
   slouching: 'slouch',
   tilted: 'tilt',
 };
@@ -187,16 +198,22 @@ export function stepCalibration(
     const issue = checkFraming(metrics);
     const phaseElapsed = state.phaseElapsed + dt;
     let sinceRetryPrompt = state.sinceRetryPrompt + dt;
+    let promptedIssue = state.promptedIssue;
     const stableFor = issue ? 0 : state.stableFor + dt;
 
     if (phaseElapsed >= cfg.positioningTimeoutSeconds) {
       return { state: fail({ ...state, issue }, 'not-framed', events), events };
     }
 
-    // Remind a student who is still not framed after the instruction has played
-    if (issue && phaseElapsed >= cfg.minPositioningSeconds && sinceRetryPrompt >= cfg.retryPromptEverySeconds) {
-      events.push({ type: 'voice', clip: 'calib-retry' });
+    // Once the instruction has played, say what to fix: repeat every few seconds,
+    // sooner when the problem changes (e.g. from too far to too close)
+    const promptDue =
+      sinceRetryPrompt >= cfg.retryPromptEverySeconds ||
+      (issue !== promptedIssue && sinceRetryPrompt >= cfg.changedIssuePromptSeconds);
+    if (issue && phaseElapsed >= cfg.minPositioningSeconds && promptDue) {
+      events.push({ type: 'voice', clip: FRAMING_CLIPS[issue] });
       sinceRetryPrompt = 0;
+      promptedIssue = issue;
     }
 
     if (!issue && stableFor >= cfg.stableSeconds && phaseElapsed >= cfg.minPositioningSeconds) {
@@ -206,7 +223,7 @@ export function stepCalibration(
       };
     }
 
-    return { state: { ...state, phaseElapsed, stableFor, sinceRetryPrompt, issue }, events };
+    return { state: { ...state, phaseElapsed, stableFor, sinceRetryPrompt, promptedIssue, issue }, events };
   }
 
   // sampling

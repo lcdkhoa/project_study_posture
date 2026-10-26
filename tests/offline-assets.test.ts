@@ -19,3 +19,16 @@ test('Offline assets are bundled and the UI loads nothing from external hosts', 
   const layout = await fs.readFile('src/app/layout.tsx', 'utf-8');
   assert.ok(!layout.includes('fonts.googleapis.com'));
 });
+
+test('every voice line the app can say has a recorded MP3', async () => {
+  const { ALERT_CLIP_KEYS, alertClipUrl } = await import('../src/modules/posture/services/alert-phrases.ts');
+  const missing: string[] = [];
+  for (const key of ALERT_CLIP_KEYS) {
+    try {
+      await fs.access(`public${alertClipUrl(key)}`);
+    } catch {
+      missing.push(`${key}.mp3`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
