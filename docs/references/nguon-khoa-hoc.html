@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cơ sở khoa học AI Posture Guard</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --surface: #ffffff; --text: #1d1d1b; --muted: #5f5f5a; --border: #dcdcd6;
+    --accent: #2f5bd3; --ok: #1f7a4d; --ok-bg: #e5f4ec; --warn: #8a5a00; --warn-bg: #fbf0d9;
+    --bad: #a3271f; --bad-bg: #fbe4e2; --info-bg: #e8eefc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161615; --surface: #1f1f1d; --text: #ececea; --muted: #a5a59f; --border: #3a3a36;
+      --accent: #8aa8ff; --ok: #7dd3a6; --ok-bg: #173226; --warn: #f0c46a; --warn-bg: #3a2e12;
+      --bad: #ff9c94; --bad-bg: #3d1a17; --info-bg: #1d2640;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161615; --surface: #1f1f1d; --text: #ececea; --muted: #a5a59f; --border: #3a3a36;
+    --accent: #8aa8ff; --ok: #7dd3a6; --ok-bg: #173226; --warn: #f0c46a; --warn-bg: #3a2e12;
+    --bad: #ff9c94; --bad-bg: #3d1a17; --info-bg: #1d2640;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.05rem; margin: 24px 0 8px; }
+  p, li { color: var(--text); }
+  .lead { color: var(--muted); margin: 0 0 16px; }
+  a { color: var(--accent); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+  .card h3 { margin-top: 0; }
+  .cite { font-size: .9rem; color: var(--muted); }
+  .tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-right: 6px; vertical-align: 2px; }
+  .t-ok { background: var(--ok-bg); color: var(--ok); }
+  .t-warn { background: var(--warn-bg); color: var(--warn); }
+  .t-bad { background: var(--bad-bg); color: var(--bad); }
+  .note { background: var(--info-bg); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .92rem; background: var(--surface); }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--bg); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+  ol li, ul li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cơ sở khoa học cho ứng dụng AI Posture Guard</h1>
+  <p class="lead">Tổng hợp nguồn chính thống, đối chiếu với code hiện tại và đề xuất chỉnh sửa. Cập nhật ngày 26/10/2026.</p>
+
+  <div class="note">
+    <strong>Cách đọc nhãn mức độ tin cậy</strong>
+    <ul>
+      <li><span class="tag t-ok">Đã kiểm chứng</span> Đã đối chiếu thông tin (tác giả, năm, kết quả chính) qua trang tóm tắt hoặc trang chính thức. <em>Chưa đọc toàn văn bài báo</em>: trước khi nộp báo cáo, nhóm nên mở bản gốc để đọc lại.</li>
+      <li><span class="tag t-warn">Cần kiểm tra thêm</span> Chỉ tìm được qua nguồn thứ cấp, hoặc các nguồn ghi không thống nhất.</li>
+      <li><span class="tag t-bad">Không có nguồn</span> Con số trong code mà không tìm được cơ sở khoa học nào.</li>
+    </ul>
+  </div>
+
+  <h2>1. Mô hình AI nhận dạng tư thế</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>BlazePose: On-device Real-time Body Pose tracking</h3>
+    <p>Bazarevsky V., Grishchenko I., Raveendran K., Zhu T., Zhang F., Grundmann M. (Google Research), 2020. arXiv:2006.10204.</p>
+    <p>Đây là mạng CNN gọn nhẹ ước lượng <strong>33 điểm mốc cơ thể</strong> của một người theo thời gian thực, chạy trên 30 khung hình/giây trên điện thoại Pixel 2. MediaPipe Pose Landmarker mà ứng dụng đang dùng được xây dựng trên mô hình này.</p>
+    <p class="cite"><a href="https://arxiv.org/abs/2006.10204">arxiv.org/abs/2006.10204</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>MediaPipe Pose Landmarker: tài liệu chính thức</h3>
+    <p>Tài liệu liệt kê chỉ số các điểm mốc: mũi 0, <strong>tai trái 7, tai phải 8</strong>, vai 11/12, hông 23/24. Mô hình trả về cả tọa độ trên ảnh lẫn tọa độ 3D tính bằng mét (world landmarks).</p>
+    <p class="cite"><a href="https://ai.google.dev/mediapipe/solutions/vision/pose_landmarker">ai.google.dev/mediapipe/solutions/vision/pose_landmarker</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-warn">Cần kiểm tra thêm</span>MediaPipe Iris: đo khoảng cách bằng mống mắt</h3>
+    <p>Google Research, 08/2020. Theo bài blog, mô hình ước lượng được khoảng cách từ camera đến người với sai số tương đối dưới 10%, không cần cảm biến độ sâu. Tài liệu MediaPipe giải thích phương pháp dựa trên đường kính ngang mống mắt người, gần như cố định ở khoảng <strong>11,7 mm (±0,5 mm)</strong>. Con số 11,7 mm mới chỉ thấy trong bản sao tài liệu, chưa thấy trực tiếp trên blog.</p>
+    <p>Ý nghĩa với dự án: đây là cách duy nhất có cơ sở để đo khoảng cách mắt–màn hình theo <strong>cm thật</strong>, thay cho tỉ lệ % so với lúc hiệu chuẩn.</p>
+    <p class="cite"><a href="https://research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation/">research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation</a></p>
+  </div>
+
+  <h2>2. Đo tư thế đầu–cổ</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Góc sọ–đốt sống (Craniovertebral Angle, CVA) và đau cổ</h3>
+    <p>Yip C.H.T., Chiu T.T.W., Poon A.T.K. (2008). <em>The relationship between head posture and severity and disability of patients with neck pain.</em> Manual Therapy 13: 148–154.</p>
+    <p><strong>CVA</strong> là góc giữa đường ngang qua đốt sống C7 và đường nối C7 với bình tai, đo trên ảnh chụp <strong>nghiêng</strong>. Nhóm 62 người đau cổ có CVA nhỏ hơn rõ rệt so với 52 người bình thường; CVA càng nhỏ thì mức tàn tật do đau cổ càng cao. Đây là nghiên cứu cắt ngang với mẫu thuận tiện, nên chỉ cho thấy <em>mối liên quan</em>, không chứng minh quan hệ nhân quả.</p>
+    <p class="cite"><a href="https://chiro.org/LINKS/ABSTRACTS/The_Relationship_Between_Head_Posture.shtml">Tóm tắt</a> · <a href="https://webpages.uidaho.edu/mindinmovementlab/2018_AT_Congress_References/Yip-2008-Relationship%20betwen%20head%20posture%20and%20disability.pdf">PDF</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Giá trị tham chiếu tư thế học sinh 7–17 tuổi bằng chụp ảnh đo (photogrammetry)</h3>
+    <p>Nghiên cứu tại Brazil trên 492 học sinh, đăng trên Fisioterapia em Movimento năm 2025 (DOI 10.1590/fm.2025.38124). Khoảng tham chiếu, lấy theo bách phân vị 15–85: <strong>góc tư thế đầu 43,7°–56,6°</strong>, góc cột sống cổ 30,8°–50,6°.</p>
+    <p>Lưu ý: mỗi nghiên cứu định nghĩa góc theo các điểm mốc khác nhau, nên không được so trực tiếp con số giữa các nghiên cứu.</p>
+    <p class="cite"><a href="https://www.scielo.br/j/fm/a/Mvr7CmNfNb5knvW69z4nGms/?lang=en">scielo.br</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Tư thế cổ–vai của thiếu niên 15–17 tuổi (Bồ Đào Nha)</h3>
+    <p>Góc đo bằng phần mềm PAS: góc đầu nhìn nghiêng 17,2° ± 5,7°, góc cổ 47,4° ± 5,2°, góc vai 51,4° ± 8,5°. Nam có góc cổ và góc đầu cao hơn nữ.</p>
+    <p class="cite"><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4183261/">PMC4183261</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Đo CVA bằng điện thoại và MediaPipe có đáng tin không?</h3>
+    <ul>
+      <li>Một tổng quan hệ thống năm 2025 gồm 15 nghiên cứu (1.954 người) về ứng dụng điện thoại đo CVA: độ tin cậy rất tốt (ICC 0,865–0,991), độ phù hợp với phương pháp tham chiếu cao (ICC tới 0,944).</li>
+      <li>Hệ thống AutoMCA dùng MediaPipe Pose kèm miếng dán đánh dấu màu: CVA đo được tương quan Pearson trên 0,98 với cách đo thủ công bằng phần mềm Kinovea.</li>
+      <li><strong>Khoảng trống:</strong> không tìm thấy nghiên cứu nào kiểm chứng việc đo góc cúi cổ bằng <em>webcam đặt chính diện</em>. Mọi phương pháp đo CVA đều dùng ảnh <em>chụp nghiêng</em>.</li>
+    </ul>
+    <p class="cite"><a href="https://geneticsmr.com/index.php/gmr/article/view/3249">Tổng quan hệ thống</a> · <a href="https://www.mdpi.com/2673-4052/6/4/88">AutoMCA (MDPI)</a> · <a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7559098/">Ứng dụng đo CVA (PMC7559098)</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Tải trọng lên cột sống cổ khi cúi đầu</h3>
+    <p>Hansraj K.K. (2014). <em>Assessment of stresses in the cervical spine caused by posture and position of the head.</em> Surgical Technology International 25: 277–279.</p>
+    <p>Đầu người lớn nặng khoảng 10–12 pound (4,5–5,4 kg) ở tư thế trung tính. Tải trọng lên cột sống cổ tăng lên khoảng 27 lb khi cúi 15°, 40 lb ở 30°, 49 lb ở 45° và 60 lb (khoảng 27 kg) ở 60°. <strong>Đây là kết quả từ mô hình tính toán</strong>, không phải đo trực tiếp trên người, nên dùng để <em>giải thích cơ chế</em> chứ không dùng để đặt ngưỡng.</p>
+    <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/25393825/">PubMed 25393825</a></p>
+  </div>
+
+  <h2>3. Tiêu chuẩn đánh giá tư thế trong công thái học</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>RULA: Rapid Upper Limb Assessment</h3>
+    <p>McAtamney L., Corlett E.N. (1993). <em>RULA: a survey method for the investigation of work-related upper limb disorders.</em> Applied Ergonomics 24(2): 91–99.</p>
+    <div class="table-wrap"><table>
+      <tr><th>Tư thế cổ</th><th>Điểm RULA</th></tr>
+      <tr><td>Cúi 0°–10°</td><td>1</td></tr>
+      <tr><td>Cúi trên 10° đến 20°</td><td>2</td></tr>
+      <tr><td>Cúi trên 20°</td><td>3</td></tr>
+      <tr><td>Ngửa ra sau (bất kỳ góc nào)</td><td>4</td></tr>
+      <tr><td>Đầu xoay hoặc nghiêng sang bên</td><td>cộng thêm 1 cho mỗi trường hợp (tối đa +2)</td></tr>
+    </table></div>
+    <p><span class="tag t-warn">Cần kiểm tra thêm</span> Thân người: hướng dẫn REBA và tài liệu Ergonautas dùng các mốc 0–20°, 20–60° và trên 60° (cộng 1 nếu xoay hoặc nghiêng). Các mốc này chưa được đối chiếu với bảng RULA gốc.</p>
+    <p>Ý nghĩa với dự án: đây là nguồn chuẩn để đặt ngưỡng <strong>theo độ</strong> (10° và 20°) thay cho các con số %.</p>
+    <p class="cite"><a href="https://www.ergonautas.upv.es/ergoniza/app_en/land/index.html?method=rula">Bảng điểm cổ (Ergonautas)</a> · <a href="https://ergoglobal.com/what-is-rula/">ErgoGlobal</a> · <a href="https://ergo-plus.com/wp-content/uploads/8-REBA-Companion-Guide.pdf">Hướng dẫn REBA</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Độ cao màn hình làm tăng góc cúi cổ ở trẻ em</h3>
+    <p>Các nghiên cứu của nhóm Straker (Đại học Curtin, Úc): khi hạ thấp màn hình hoặc vật cần nhìn, trẻ nghiêng đầu và cúi cổ nhiều hơn, đồng thời cơ duỗi cổ hoạt động mạnh hơn. Nghiên cứu năm 2002 khảo sát 33 trẻ 4–17 tuổi; nghiên cứu so sánh sách, màn hình đặt vừa và đặt cao khảo sát 24 trẻ 10–12 tuổi.</p>
+    <p class="cite"><a href="https://content.iospress.com/articles/work/wor00235">Work (IOS Press)</a> · <a href="https://researchers.westernsydney.edu.au/en/publications/childrens-posture-and-muscle-activity-at-different-computer-displ/">Western Sydney University</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>OSHA: khoảng cách và độ cao màn hình máy tính</h3>
+    <p>Khoảng cách nhìn nên từ <strong>50–100 cm</strong> (20–40 inch). Mép trên màn hình ngang hoặc thấp hơn tầm mắt; tâm màn hình thấp hơn tầm mắt khoảng 15–20°. Đây là hướng dẫn tự nguyện, áp dụng cho người làm việc với máy tính, không phải quy chuẩn riêng cho học sinh.</p>
+    <p class="cite"><a href="https://www.osha.gov/etools/computer-workstations/components/monitors">osha.gov/etools/computer-workstations</a></p>
+  </div>
+
+  <h2>4. Khoảng cách nhìn và cận thị</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Nhìn gần và cận thị ở trẻ em: phân tích tổng hợp</h3>
+    <p>Huang H.-M., Chang D.S.-T., Wu P.-C. (2015). <em>The Association between Near Work Activities and Myopia in Children — A Systematic Review and Meta-Analysis.</em> PLoS ONE 10(10): e0140419.</p>
+    <p>Phân tích 27 nghiên cứu với 25.025 trẻ 6–18 tuổi. Làm việc nhìn gần nhiều hơn đi kèm nguy cơ cận thị cao hơn (OR 1,14; KTC 95% 1,08–1,20). Các nghiên cứu thành phần đo theo nhiều cách khác nhau, phần lớn bằng bảng hỏi.</p>
+    <p class="cite"><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4618477">PMC4618477</a> · DOI 10.1371/journal.pone.0140419</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Anyang Childhood Eye Study (Trung Quốc, 2015)</h3>
+    <p>Ở trẻ 12 tuổi, đọc ở khoảng cách <strong>20 cm trở xuống</strong> đi kèm trục nhãn cầu dài hơn, một dấu hiệu của cận thị.</p>
+    <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/26244865/">PubMed 26244865</a></p>
+  </div>
+
+  <h2>5. Cong vẹo cột sống: những gì camera làm được và không làm được</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Tuyên bố chung về phát hiện sớm vẹo cột sống vô căn ở thiếu niên (2016)</h3>
+    <p>Hresko M.T., Talwalkar V., Schwend R. <em>Early Detection of Idiopathic Scoliosis in Adolescents.</em> J Bone Joint Surg Am, 08/2016. Đây là tuyên bố chung của AAOS, SRS, POSNA và AAP.</p>
+    <p>Nội dung chính: sàng lọc nữ ở tuổi 10 và 12, nam một lần ở tuổi 13 hoặc 14. Bác sĩ cần được đào tạo làm nghiệm pháp cúi người (Adam) và dùng thước đo xoay thân (scoliometer). Chẩn đoán xác định bằng góc Cobb trên phim X-quang.</p>
+    <p class="cite"><a href="https://uknowledge.uky.edu/orthopaedicsurgery_facpub/10">uknowledge.uky.edu</a> · <a href="https://posna.org/news/screening-for-the-early-detection-of-idiopathic-scoliosis-in-adolescents">POSNA</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Ngưỡng chuyển khám khi sàng lọc</h3>
+    <p>Góc xoay thân (ATR) đo bằng scoliometer từ <strong>7°</strong> trở lên thường được dùng làm ngưỡng chuyển khám, tương ứng khoảng góc Cobb 20° (American Family Physician, 2001). Nhóm chuyên gia của SRS đề xuất ngưỡng trong khoảng 5°–7°.</p>
+    <p><strong>Quan trọng:</strong> ATR là góc xoay của thân khi cúi người về trước, đo trực tiếp trên lưng. Webcam không đo được đại lượng này. Ngưỡng 8° lệch vai trong code <strong>không liên quan</strong> đến các con số trên.</p>
+    <p class="cite"><a href="https://www.aafp.org/afp/2001/0701/p32">AAFP 2001</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Tư thế sai và vẹo cột sống vô căn: có liên quan, chưa chứng minh nhân quả</h3>
+    <p>Yan B. và cộng sự (2020). <em>Association Between Incorrect Posture and Adolescent Idiopathic Scoliosis Among Chinese Adolescents: Findings From a Large-Scale Population-Based Study.</em> Frontiers in Pediatrics 8: 548. DOI 10.3389/fped.2020.00548.</p>
+    <p>Rút từ chương trình sàng lọc 595.057 học sinh: so sánh 3.871 ca có góc Cobb từ 10° trở lên với 3.987 ca đối chứng. <strong>Chênh lệch độ cao hai vai</strong>, nghiêng xương bả vai và nghiêng khung chậu có liên quan với vẹo cột sống; ATR từ 5° trở lên là yếu tố dự báo mạnh nhất. Nghiên cứu cắt ngang này cho thấy <em>mối liên quan</em>, không chứng minh ngồi sai <em>gây ra</em> vẹo cột sống: vai lệch có thể là <em>hậu quả</em> của vẹo cột sống.</p>
+    <p class="cite"><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7522343/">PMC7522343</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Độ gù sinh lý của cột sống ngực</h3>
+    <p>Fon G.T., Pitt M.J., Thies A.C. Jr (1980). <em>Thoracic kyphosis: range in normal subjects.</em> AJR 134(5): 979–983. Nghiên cứu đo trên phim X-quang của 316 người 2–77 tuổi: độ gù tăng theo tuổi. Tài liệu hình ảnh học thường lấy khoảng 20°–40° làm độ gù ngực bình thường; chưa có ngưỡng gù bệnh lý thống nhất cho thiếu niên.</p>
+    <p><strong>Kết luận cho dự án:</strong> độ gù lưng là độ cong trong cột sống, chỉ đo được trên phim X-quang chụp nghiêng. Camera chỉ thấy được <em>tư thế ngồi gập người hoặc đổ người</em>, không đo được độ gù.</p>
+    <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/6768276/">PubMed 6768276</a> · <a href="https://epos.myesr.org/poster/esr/essr2015/P-0057/Imaging%20findings%20OR%20Procedure">ESR poster</a></p>
+  </div>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Bằng chứng ngược chiều cần biết</h3>
+    <p>Richards K.V. và cộng sự (2016). <em>Neck Posture Clusters and Their Association With Biopsychosocial Factors and Neck Pain in Australian Adolescents.</em> Physical Therapy 96(10): 1576–1587. Nghiên cứu chụp ảnh 1.108 thanh thiếu niên 17 tuổi đang ngồi, chia thành 4 nhóm tư thế. Cả 4 nhóm, kể cả nhóm gập ngực và đầu đổ trước, <strong>đều không liên quan</strong> đến đau cổ hay đau đầu.</p>
+    <p>Ý nghĩa: không nên khẳng định trong báo cáo rằng "ngồi sai chắc chắn gây bệnh". Nên trình bày hệ thống là công cụ <em>hình thành thói quen ngồi đúng</em> và <em>giảm thời gian ở tư thế bất lợi</em>, đúng với mức bằng chứng hiện có.</p>
+    <p class="cite"><a href="https://espace.curtin.edu.au/handle/20.500.11937/29208?show=full">Curtin espace</a> · <a href="https://www.curtin.edu.au/news/media-release/new-research-finds-slumped-posture-not-such-a-pain-in-the-neck-after-all/">Tin của Đại học Curtin</a></p>
+  </div>
+
+  <h2>6. Văn bản pháp quy tại Việt Nam</h2>
+
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Thông tư liên tịch 26/2011/TTLT-BGDĐT-BKHCN-BYT</h3>
+    <p>Hướng dẫn tiêu chuẩn bàn ghế học sinh tiểu học, THCS và THPT; có hiệu lực từ 01/08/2011. Kích thước bàn ghế được quy định theo chiều cao học sinh.</p>
+    <p class="cite"><a href="https://thuvienphapluat.vn/van-ban/The-thao-Y-te/Thong-tu-lien-tich-26-2011-TTLT-BGDDT-BKHCN-BYT-huong-dan-tieu-chuan-ban-ghe-hoc-125756.aspx">thuvienphapluat.vn</a></p>
+  </div>
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Thông tư liên tịch 13/2016/TTLT-BYT-BGDĐT về công tác y tế trường học</h3>
+    <p>Dẫn chiếu Thông tư 26/2011 khi quy định kích thước bàn ghế, đồng thời quy định việc khám sức khỏe cho học sinh.</p>
+    <p class="cite"><a href="https://thuvienphapluat.vn/van-ban/giao-duc/joint-circular-13-2016-ttlt-byt-bgddt-regulations-healthcare-activities-in-schools-316290.aspx">thuvienphapluat.vn</a></p>
+  </div>
+  <p><span class="tag t-warn">Cần kiểm tra thêm</span> Khoảng cách mắt–sách "25–30 cm" hay được nhắc trên báo chí Việt Nam, nhưng chưa tìm thấy văn bản chính thức nào của Bộ Y tế ghi con số này. Không nên trích dẫn khi chưa có văn bản gốc.</p>
+
+  <h2>7. Đối chiếu các con số trong code hiện tại</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Giá trị trong code</th><th>Vị trí</th><th>Đánh giá</th></tr>
+    <tr><td>Lệch vai &gt; 8°</td><td><code>data/settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Cách tính góc đúng về hình học, nhưng con số 8° do AI viết ban đầu tự chọn. Không được nhầm với ngưỡng ATR 5–7° (đó là đại lượng khác).</td></tr>
+    <tr><td>Ngồi gần &gt; 125%</td><td><code>settings.json</code></td><td><span class="tag t-warn">Cần kiểm tra thêm</span> Mô hình camera lỗ kim cho kết quả đúng: 125% nghĩa là khoảng cách còn 1/1,25 = 80% so với lúc hiệu chuẩn. Nhưng đây là tỉ lệ <em>tương đối</em>; không có nguồn nào nêu con số 125%.</td></tr>
+    <tr><td>Cúi cổ &lt; 78%</td><td><code>settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Chưa biết 78% tương ứng với bao nhiêu độ cúi. Lý do được giải thích ở mục 8.</td></tr>
+    <tr><td>Hằng số 0,54 (chế độ lớp học)</td><td><code>posture-evaluator-core.ts</code></td><td><span class="tag t-bad">Không có nguồn</span> Không tìm được tài liệu nhân trắc nào; tỉ lệ này còn phụ thuộc độ cao và góc đặt camera.</td></tr>
+    <tr><td>Ngưỡng tư thế thẳng 0,38 khi hiệu chuẩn</td><td><code>calibration-guide.ts</code></td><td><span class="tag t-bad">Không có nguồn</span></td></tr>
+    <tr><td>Chờ 3 giây trước khi cảnh báo</td><td><code>settings.json</code></td><td>Lựa chọn kỹ thuật để chống báo động giả. Hợp lý, nhưng nên ghi rõ đây không phải kiến thức y khoa.</td></tr>
+    <tr><td>Nhãn "Gù/Cúi gục"</td><td><code>posture-evaluator-core.ts</code></td><td><span class="tag t-bad">Không có nguồn</span> Camera đặt chính diện không đo được độ gù lưng (mục 5).</td></tr>
+  </table></div>
+
+  <h2>8. Vì sao camera đặt chính diện không đo được góc cúi cổ</h2>
+  <p>Gọi L là khoảng cách từ điểm xoay ở cổ đến điểm mốc trên đầu (mũi hoặc tai), α là góc lệch của đoạn này so với phương thẳng đứng khi ngồi thẳng. Khi cúi thêm một góc θ, theo phép chiếu, độ cao của điểm mốc trên ảnh chính diện xấp xỉ <code>L·cos(α+θ)</code>. Tỉ lệ so với lúc hiệu chuẩn vì vậy là:</p>
+  <p style="text-align:center"><code>r = cos(α + θ) / cos(α)</code></p>
+  <ul>
+    <li>Nếu α = 0°: r = 78% ứng với θ ≈ 39°, nghĩa là ngưỡng hiện tại chỉ báo khi cổ đã cúi gấp đôi mốc 20° của RULA.</li>
+    <li>Nếu α = 20°: cùng r = 78% chỉ ứng với θ ≈ 23°.</li>
+  </ul>
+  <p>α khác nhau ở mỗi người và <strong>không đo được từ ảnh chính diện</strong>, nên không thể đổi tỉ lệ % sang độ một cách đáng tin. Đây là suy luận hình học của nhóm, chưa kiểm chứng bằng thực nghiệm. Nó giải thích vì sao các phương pháp đo CVA trong y văn đều dùng <strong>ảnh chụp nghiêng</strong>.</p>
+
+  <h2>9. Đề xuất chỉnh sửa</h2>
+  <h3>A. Đo lường (quan trọng nhất)</h3>
+  <ol>
+    <li><strong>Thêm chế độ camera đặt nghiêng (bên hông).</strong> Dùng các điểm tai (7/8), vai (11/12) và hông (23/24) ở phía gần camera, chọn theo độ hiển thị (visibility).
+      <ul>
+        <li>Góc tai–vai so với phương ngang, giống CVA. Vì điểm mốc vai của MediaPipe không trùng đốt C7, nên chỉ dùng <em>mức thay đổi so với lúc hiệu chuẩn</em> (Δ độ).</li>
+        <li>Góc nghiêng thân (đường vai–hông so với phương thẳng đứng), cũng tính theo Δ so với hiệu chuẩn.</li>
+        <li>Ngưỡng theo RULA: cổ cúi thêm trên 10° là "nhắc nhẹ", trên 20° là "cảnh báo"; thân gập thêm trên 20° là "cảnh báo".</li>
+      </ul></li>
+    <li><strong>Chế độ chính diện (webcam laptop): chỉ giữ những gì đo được.</strong>
+      <ul>
+        <li>Đầu nghiêng sang bên: góc đường nối hai tai, ứng với mục "+1 nghiêng đầu" của RULA.</li>
+        <li>Vai lệch so với lúc hiệu chuẩn.</li>
+        <li>Thân đổ sang bên: độ lệch ngang của tâm vai so với lúc hiệu chuẩn.</li>
+        <li>Đầu hạ xuống (proxy): giữ lại, nhưng đổi tên thành "Cúi đầu" và để ngưỡng được hiệu chỉnh bằng thực nghiệm. Không ghi là "gù".</li>
+      </ul></li>
+    <li><strong>Đo khoảng cách theo cm</strong> (tùy chọn): dùng MediaPipe Face Landmarker với điểm mốc mống mắt, so với chuẩn OSHA 50–100 cm cho màn hình và mốc ≤ 20 cm của nghiên cứu Anyang cho sách vở. Cần thêm một mô hình khoảng 3–4 MB vào bản cài offline.</li>
+    <li><strong>Lọc nhiễu:</strong> làm mượt chỉ số theo thời gian (trung bình động hàm mũ hoặc trung vị cửa sổ ngắn) và thêm vùng trễ (hysteresis) để trạng thái không nhảy qua lại quanh ngưỡng.</li>
+    <li><strong>Chế độ lớp học:</strong> bỏ hằng số 0,54. Hoặc hiệu chuẩn từng học sinh, hoặc chỉ cảnh báo theo mức thay đổi so với tư thế ổn định đầu buổi.</li>
+  </ol>
+  <h3>B. Diễn đạt khoa học</h3>
+  <ol start="6">
+    <li>Đổi các nhãn "Gù", "Vẹo vai" thành "Cúi đầu", "Gập người", "Lệch vai / nghiêng người".</li>
+    <li>"Nguy cơ cong vẹo cột sống": ứng dụng <strong>không chẩn đoán</strong>. Chỉ thống kê <em>thời gian ngồi ở tư thế bất lợi</em>. Nếu lệch vai vẫn còn ngay cả khi đã ngồi thẳng lúc hiệu chuẩn, ứng dụng nên khuyên đi khám sàng lọc (nghiệm pháp Adam, scoliometer), dựa theo Yan 2020 và tuyên bố AAOS/SRS 2016.</li>
+    <li>Ghi nguồn ngay cạnh mỗi ngưỡng trong giao diện và trong báo cáo CSV.</li>
+  </ol>
+  <h3>C. Thực nghiệm kiểm chứng (điểm cộng khi dự thi)</h3>
+  <ol start="9">
+    <li>Thêm chức năng ghi dữ liệu thô theo thời gian ra CSV.</li>
+    <li>Thí nghiệm: chụp ảnh nghiêng, đo góc thật bằng thước đo góc hoặc phần mềm Kinovea, rồi so với góc ứng dụng tính được. Báo cáo sai số trung bình và hệ số tương quan, tương tự cách AutoMCA đã làm.</li>
+    <li>Gán nhãn video thành tư thế đúng/sai, rồi tính độ nhạy và độ đặc hiệu của hệ thống cảnh báo.</li>
+  </ol>
+</main>
+</body>
+</html>
