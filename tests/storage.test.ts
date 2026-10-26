@@ -34,8 +34,12 @@ test('SettingsRepository returns default settings and persists updates', async (
     detectionDelaySeconds: 5,
     thresholds: {
       maxShoulderAngle: 10,
+      maxHeadTiltDeg: 10,
+      minHeadHeightPct: 80,
+      maxNeckFlexionDeg: 20,
+      maxTrunkFlexionDeg: 20,
+      minEyeDistanceCm: 50,
       maxProximityRatio: 130,
-      minNeckRatio: 75,
     },
   });
   assert.equal(updated.detectionDelaySeconds, 5);
@@ -46,6 +50,26 @@ test('SettingsRepository returns default settings and persists updates', async (
   assert.equal(reloaded.thresholds.maxShoulderAngle, 10);
 
   await fs.rm(path.resolve(process.cwd(), 'data/test-storage'), { recursive: true, force: true });
+});
+
+test('SettingsRepository drops old threshold keys and old-format baselines', async () => {
+  const file = 'data/test-storage-legacy/settings.json';
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(
+    file,
+    JSON.stringify({
+      thresholds: { maxShoulderAngle: 9, maxProximityRatio: 125, minNeckRatio: 78 },
+      personalBaseline: { shoulderWidth: 0.33, neckVerticalRatio: 0.58, tiltOffsetDeg: 0, calibratedAt: '2026-10-26T08:00:00.000Z' },
+    })
+  );
+  const settings = await new SettingsRepository(file).getSettings();
+  assert.equal(settings.thresholds.maxShoulderAngle, 9);
+  assert.equal((settings.thresholds as unknown as Record<string, unknown>).minNeckRatio, undefined);
+  assert.equal(settings.thresholds.maxNeckFlexionDeg, 20);
+  assert.equal(settings.cameraView, 'front');
+  // Saved before the aspect-ratio fix: must be recalibrated
+  assert.equal(settings.personalBaseline, null);
+  await fs.rm(path.resolve(process.cwd(), 'data/test-storage-legacy'), { recursive: true, force: true });
 });
 
 test('SessionRepository saves, lists, retrieves, and deletes sessions', async () => {

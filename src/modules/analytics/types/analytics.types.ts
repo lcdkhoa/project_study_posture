@@ -5,6 +5,7 @@ export interface SessionStats {
   closeCount: number;
   tiltCount: number;
   slouchCount: number;
+  postureSeconds: { close: number; tilt: number; slouch: number }; // Time each kind was present
 }
 
 export interface LogEntry {

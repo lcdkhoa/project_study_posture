@@ -11,24 +11,40 @@ import { SessionStatsPanel } from '@/components/analytics/SessionStatsPanel.tsx'
 
 import { useCameraStream } from '@/modules/vision/hooks/use-camera-stream.ts';
 import { usePoseLandmarker } from '@/modules/vision/hooks/use-pose-landmarker.ts';
+import { useIrisDistance } from '@/modules/vision/hooks/use-iris-distance.ts';
+import {
+  distanceCmFromIris,
+  focalLengthFromFov,
+  focalLengthFromKnownDistance,
+} from '@/modules/vision/services/iris-distance.ts';
+import { MeasurementLog } from '@/modules/analytics/services/measurement-log.ts';
+import { ReportExporter } from '@/modules/analytics/services/report-exporter.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
 import { useAppSettings } from '@/modules/storage/hooks/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
 import { defaultAlertSynthesizer } from '@/modules/posture/services/alert-synthesizer.ts';
-import { FAILURE_MESSAGES } from '@/modules/posture/services/calibration-guide.ts';
+import {
+  FAILURE_MESSAGES,
+  advisoryFromBaseline,
+  advisoryMessage,
+} from '@/modules/posture/services/calibration-guide.ts';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
+import type { CameraView } from '@/modules/vision/types/vision.types.ts';
 
 export default function LiveMonitoringPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
+  const lastIrisPxRef = useRef<number | undefined>(undefined);
+  const measurementLogRef = useRef<MeasurementLog>(new MeasurementLog());
 
   // Persisted settings (thresholds, audio, camera choice, layout)
   const { settings, isLoaded: settingsLoaded, updateSettings } = useAppSettings();
   const soundEnabled = settings.soundAlertEnabled;
   const speechEnabled = settings.speechAlertEnabled;
+  const cameraFocalRatio = settings.cameraFocalRatio ?? undefined;
 
   // Camera & AI Vision Hooks
   const {
@@ -53,6 +69,9 @@ export default function LiveMonitoringPage() {
     detectInVideo,
   } = usePoseLandmarker();
 
+  // Optional second model: eye-to-screen distance in cm from the iris size
+  const { isAvailable: isIrisAvailable, loadModel: loadIrisModel, measureIrisPx } = useIrisDistance();
+
   // Session Telemetry Hook
   const {
     stats,
@@ -69,6 +88,8 @@ export default function LiveMonitoringPage() {
   const {
     mode,
     setMode,
+    view,
+    setView,
     thresholds,
     setThresholds,
     delaySeconds,
@@ -79,17 +100,25 @@ export default function LiveMonitoringPage() {
     isCalibrating,
     startCalibration,
     cancelCalibration,
+    isClassroomCalibrating,
+    startClassroomCalibration,
     evaluateFrame,
     resetEvaluator,
     lastResult,
   } = usePostureEvaluator({
-    onCalibrated: (b) => {
+    onCalibrated: (b, advisory) => {
       addLog('Đã hiệu chuẩn xong và lưu tư thế chuẩn của em.', 'success');
+      if (advisory) addLog(advisoryMessage(advisory), 'info');
       updateSettings({
         personalBaseline: {
+          view: b.view,
           shoulderWidth: b.shoulderWidth,
           neckVerticalRatio: b.neckVerticalRatio,
           tiltOffsetDeg: b.tiltOffsetDeg ?? 0,
+          headTiltOffsetDeg: b.headTiltOffsetDeg,
+          neckAngleDeg: b.neckAngleDeg,
+          trunkAngleDeg: b.trunkAngleDeg,
+          eyeDistanceCm: b.eyeDistanceCm,
           calibratedAt: b.calibratedAt ?? new Date().toISOString(),
         },
       });
@@ -97,8 +126,15 @@ export default function LiveMonitoringPage() {
     onCalibrationFailed: (state) => {
       if (state.failure) addLog(`Hiệu chuẩn chưa được: ${FAILURE_MESSAGES[state.failure]}`, 'alert');
     },
+    onClassroomCalibrated: (count) => {
+      addLog(
+        count > 0
+          ? `Đã ghi mốc tư thế cho ${count} học sinh.`
+          : 'Chưa ghi được mốc: không thấy học sinh nào ngồi yên đủ 3 giây.',
+        count > 0 ? 'success' : 'alert'
+      );
+    },
   });
-
 
   // Apply saved settings once they arrive from the server
   const settingsAppliedRef = useRef(false);
@@ -108,11 +144,12 @@ export default function LiveMonitoringPage() {
     setThresholds(settings.thresholds);
     setDelaySeconds(settings.detectionDelaySeconds);
     setIsMirrored(settings.mirrorCamera);
+    setView(settings.cameraView);
     if (settings.personalBaseline) {
       // Reuse the saved calibration: no need to calibrate every time the app opens
       setBaseline({ calibrated: true, ...settings.personalBaseline });
     }
-  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setBaseline]);
+  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setBaseline, setView]);
 
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);
@@ -134,6 +171,49 @@ export default function LiveMonitoringPage() {
     [setDelaySeconds, updateSettings]
   );
 
+  const handleViewChange = useCallback(
+    (next: CameraView) => {
+      if (next === view) return;
+      setView(next);
+      updateSettings({ cameraView: next });
+      addLog(
+        next === 'side'
+          ? 'Camera bên hông: đặt camera ngang hông, cách 1–2 m, thấy rõ tai, vai và hông. Hãy hiệu chuẩn lại.'
+          : 'Camera chính diện: ngồi giữa khung hình, thấy rõ đầu và hai vai. Hãy hiệu chuẩn lại nếu cần.',
+        'info'
+      );
+    },
+    [view, setView, updateSettings, addLog]
+  );
+
+  // One ruler measurement gives the camera's focal length, so iris size converts to real cm
+  const handleCalibrateFocal = useCallback(
+    (knownDistanceCm: number): boolean => {
+      const irisPx = lastIrisPxRef.current;
+      const width = videoRef.current?.videoWidth;
+      if (irisPx === undefined || !width) return false;
+      updateSettings({ cameraFocalRatio: focalLengthFromKnownDistance(irisPx, knownDistanceCm) / width });
+      addLog(`Đã hiệu chỉnh khoảng cách camera theo thước: ${knownDistanceCm} cm.`, 'success');
+      return true;
+    },
+    [updateSettings, addLog, videoRef]
+  );
+
+  const handleDownloadMeasurements = useCallback(() => {
+    const log = measurementLogRef.current;
+    if (log.size === 0) {
+      addLog('Chưa có số liệu đo. Bật camera và ngồi trong khung hình trước.', 'alert');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    ReportExporter.downloadFile(log.toCsv(), `so-lieu-do-${stamp}.csv`, 'text/csv;charset=utf-8');
+  }, [addLog]);
+
+  const handleResetStats = useCallback(() => {
+    resetStats();
+    measurementLogRef.current.clear();
+  }, [resetStats]);
+
   const handleToggleMirror = useCallback(() => {
     setIsMirrored(!isMirrored);
     updateSettings({ mirrorCamera: !isMirrored });
@@ -143,7 +223,8 @@ export default function LiveMonitoringPage() {
     const facing = await switchFacing();
     if (facing) {
       // switchFacing also sets mirror: on for the front camera, off for the back one
-      updateSettings({ cameraFacing: facing, cameraDeviceId: '', mirrorCamera: facing === 'user' });
+      // A different camera has a different focal length: the ruler calibration no longer applies
+      updateSettings({ cameraFacing: facing, cameraDeviceId: '', mirrorCamera: facing === 'user', cameraFocalRatio: null });
       addLog(facing === 'user' ? 'Đã chuyển sang camera trước.' : 'Đã chuyển sang camera sau.', 'info');
     } else {
       addLog('Không chuyển được camera. Máy có thể chỉ có một camera.', 'alert');
@@ -154,7 +235,7 @@ export default function LiveMonitoringPage() {
     async (deviceId: string) => {
       const res = await selectDevice(deviceId);
       if (res) {
-        updateSettings({ cameraDeviceId: deviceId });
+        updateSettings({ cameraDeviceId: deviceId, cameraFocalRatio: null });
         const label = cameraDevices.find((d) => d.deviceId === deviceId)?.label ?? 'camera mặc định';
         addLog(`Đang dùng ${label}.`, 'info');
       }
@@ -187,6 +268,10 @@ export default function LiveMonitoringPage() {
     }
 
     addLog('Mô hình AI đã sẵn sàng. Đang mở Camera...', 'success');
+    // The iris model is optional; load it in the background
+    loadIrisModel().then((m) => {
+      if (!m) addLog('Không nạp được mô hình đo mống mắt; khoảng cách sẽ ước theo cỡ vai.', 'info');
+    });
     const mediaStream = await startCamera({
       facing: settings.cameraFacing,
       deviceId: settings.cameraDeviceId || undefined,
@@ -203,7 +288,11 @@ export default function LiveMonitoringPage() {
   // Save completed session to Backend REST API
   const handleSaveSession = async () => {
     try {
-      const record = buildSessionRecord(mode);
+      const advisory = mode === 'personal' ? advisoryFromBaseline(baseline, thresholds.maxShoulderAngle) : undefined;
+      const record = buildSessionRecord(mode, {
+        cameraView: mode === 'personal' ? view : undefined,
+        screeningAdvice: advisory ? advisoryMessage(advisory) : undefined,
+      });
       const res = await fetch('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -248,21 +337,35 @@ export default function LiveMonitoringPage() {
           // 1. Detect poses with MediaPipe
           const detectedPoses = detectInVideo(video, now);
 
-          // 2. Evaluate posture against thresholds and mode
-          const evalRes = evaluateFrame(detectedPoses, dt, isMirrored, {
-            soundEnabled,
-            speechEnabled,
-          });
+          // 2. Eye distance from the iris (front camera, personal mode only)
+          let eyeDistanceCm: number | undefined;
+          if (mode === 'personal' && view === 'front') {
+            const irisPx = measureIrisPx(video, now);
+            lastIrisPxRef.current = irisPx;
+            const width = video.videoWidth || canvas.width;
+            const focalPx = cameraFocalRatio !== undefined ? cameraFocalRatio * width : focalLengthFromFov(width);
+            if (irisPx !== undefined) eyeDistanceCm = distanceCmFromIris(irisPx, focalPx);
+          }
 
-          // 3. Render skeleton and boxes
+          // 3. Evaluate posture against thresholds and mode
+          const evalRes = evaluateFrame(
+            detectedPoses,
+            dt,
+            isMirrored,
+            { soundEnabled, speechEnabled },
+            eyeDistanceCm
+          );
+
+          // 4. Render skeleton and boxes
           CanvasRenderer.renderFrame(ctx, video, evalRes.annotatedPoses, {
             isMirrored,
             showBoundingBoxes: mode === 'classroom',
           });
 
-          // 4. Update session telemetry
+          // 5. Update session telemetry and the raw measurement log
+          measurementLogRef.current.add(dt, evalRes.telemetry);
           if (detectedPoses.length > 0) {
-            updateTick(dt, evalRes.hasViolation, evalRes.newAlerts);
+            updateTick(dt, evalRes.hasViolation, evalRes.newAlerts, evalRes.violationKinds);
             for (const alert of evalRes.newAlerts) {
               const what = alert.kinds.map((k) => VIOLATION_LABELS[k]).join(', ');
               addLog(alert.studentId ? `${alert.studentId}: ${what}` : `Cảnh báo: ${what}`, 'alert');
@@ -287,9 +390,12 @@ export default function LiveMonitoringPage() {
     isAiLoaded,
     isMirrored,
     mode,
+    view,
+    cameraFocalRatio,
     soundEnabled,
     speechEnabled,
     detectInVideo,
+    measureIrisPx,
     evaluateFrame,
     updateTick,
     addLog,
@@ -331,8 +437,9 @@ export default function LiveMonitoringPage() {
             isLoadingAi={isLoadingAi}
             isMirrored={isMirrored}
             mode={mode}
+            view={view}
             calibration={calibration}
-            isCalibrated={baseline.calibrated}
+            isCalibrated={baseline.calibrated && baseline.view === view}
             onCancelCalibration={cancelCalibration}
             evalResult={lastResult}
             delaySeconds={delaySeconds}
@@ -344,11 +451,15 @@ export default function LiveMonitoringPage() {
             errorText={cameraError || aiError}
             onStartCamera={handleStart}
             onStartCalibration={startCalibration}
+            onViewChange={handleViewChange}
+            isClassroomCalibrating={isClassroomCalibrating}
+            onStartClassroomCalibration={startClassroomCalibration}
+            onDownloadMeasurements={handleDownloadMeasurements}
             onToggleMirror={handleToggleMirror}
             onSwitchFacing={handleSwitchFacing}
             onSelectDevice={handleSelectDevice}
             onToggleLargeView={() => updateSettings({ largeView: !isLargeView })}
-            onResetStats={resetStats}
+            onResetStats={handleResetStats}
             onDelayChange={handleDelayChange}
             onSaveSession={handleSaveSession}
           />
@@ -367,9 +478,13 @@ export default function LiveMonitoringPage() {
               evalResult={lastResult}
               baseline={baseline}
               thresholds={thresholds}
+              view={view}
+              focalCalibrated={cameraFocalRatio !== undefined}
+              canMeasureIris={isIrisAvailable}
+              onCalibrateFocal={handleCalibrateFocal}
             />
           ) : (
-            <ClassroomMonitorGrid evalResult={lastResult} />
+            <ClassroomMonitorGrid evalResult={lastResult} isCalibrating={isClassroomCalibrating} />
           )}
 
           <SessionStatsPanel

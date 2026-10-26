@@ -1,32 +1,41 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import type { DetectedPose } from '../../vision/types/vision.types.ts';
+import type { CameraView, DetectedPose, PoseMetrics } from '../../vision/types/vision.types.ts';
 import type {
   PostureMode,
   PostureBaseline,
   PostureThresholds,
+  PostureTelemetry,
   EvaluationResult,
 } from '../types/posture.types.ts';
 import {
   evaluatePersonalPosture,
   evaluateClassroomPosture,
   pickPrimaryPose,
+  createClassroomState,
+  startClassroomCalibration as beginClassroomCalibration,
   EMPTY_EVALUATION,
+  type ClassroomState,
 } from '../services/posture-evaluator-core.ts';
 import {
   IDLE_CALIBRATION,
+  DEFAULT_CALIBRATION_CONFIG,
   isCalibrationActive,
   startCalibrationState,
   stepCalibration,
+  type CalibrationAdvisory,
   type CalibrationEvent,
   type CalibrationState,
 } from '../services/calibration-guide.ts';
+import { DEFAULT_THRESHOLDS } from '../services/posture-science.ts';
+import { smoothMetrics, smoothScalar } from '../../vision/services/metric-smoother.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
 import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
 
 export const DEFAULT_BASELINE: PostureBaseline = {
   calibrated: false,
+  view: 'front',
   shoulderWidth: 0.35,
   neckVerticalRatio: 0.56,
   tiltOffsetDeg: 0,
@@ -44,16 +53,14 @@ export function usePostureEvaluator(initialOptions?: {
   defaultMode?: PostureMode;
   initialThresholds?: PostureThresholds;
   delaySeconds?: number;
-  onCalibrated?: (baseline: PostureBaseline) => void;
+  onCalibrated?: (baseline: PostureBaseline, advisory?: CalibrationAdvisory) => void;
   onCalibrationFailed?: (state: CalibrationState) => void;
+  onClassroomCalibrated?: (studentCount: number) => void;
 }) {
   const [mode, setMode] = useState<PostureMode>(initialOptions?.defaultMode || 'personal');
+  const [view, setView] = useState<CameraView>('front');
   const [thresholds, setThresholds] = useState<PostureThresholds>(
-    initialOptions?.initialThresholds || {
-      maxShoulderAngle: 8,
-      maxProximityRatio: 125,
-      minNeckRatio: 78,
-    }
+    initialOptions?.initialThresholds || { ...DEFAULT_THRESHOLDS }
   );
   const [delaySeconds, setDelaySeconds] = useState<number>(initialOptions?.delaySeconds || 3);
 
@@ -68,9 +75,15 @@ export function usePostureEvaluator(initialOptions?: {
 
   // Mutable timers for frame-rate independent tracking
   const badDurationRef = useRef<number>(0);
-  const studentTimersRef = useRef<Record<string, number>>({});
+  const classroomRef = useRef<ClassroomState>(createClassroomState());
+  const [isClassroomCalibrating, setIsClassroomCalibrating] = useState<boolean>(false);
   const wasConfirmedRef = useRef<boolean>(false);
   const lastGoodJobRef = useRef<number>(-Infinity);
+
+  // Smoothed measurements and last frame's flags (hysteresis)
+  const smoothedRef = useRef<PoseMetrics | undefined>(undefined);
+  const eyeDistanceRef = useRef<number | undefined>(undefined);
+  const prevTelemetryRef = useRef<PostureTelemetry | undefined>(undefined);
 
   const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
 
@@ -83,46 +96,78 @@ export function usePostureEvaluator(initialOptions?: {
     if (options.speechEnabled) defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
   }, []);
 
+  const resetMeasurements = useCallback(() => {
+    badDurationRef.current = 0;
+    smoothedRef.current = undefined;
+    prevTelemetryRef.current = undefined;
+  }, []);
+
   const handleCalibrationEvents = useCallback(
     (events: CalibrationEvent[], options: AudioOptions) => {
       for (const ev of events) {
         if (ev.type === 'voice') speak(ev.clip, options);
         if (ev.type === 'completed') {
           setBaseline(ev.baseline);
-          badDurationRef.current = 0;
-          callbacksRef.current?.onCalibrated?.(ev.baseline);
+          resetMeasurements();
+          callbacksRef.current?.onCalibrated?.(ev.baseline, ev.advisory);
         }
         if (ev.type === 'failed') callbacksRef.current?.onCalibrationFailed?.(calibRef.current);
       }
     },
-    [speak]
+    [speak, resetMeasurements]
   );
 
   // Calibration action: the instruction voice plays on the next frame (needs audio options)
   const startCalibration = useCallback(() => {
     if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
-    const { state } = startCalibrationState();
+    const { state } = startCalibrationState(view);
     pendingStartVoiceRef.current = true;
     updateCalibration(state);
-  }, [mode, updateCalibration]);
+  }, [mode, view, updateCalibration]);
 
   const cancelCalibration = useCallback(() => {
     pendingStartVoiceRef.current = false;
-    updateCalibration({ ...IDLE_CALIBRATION });
-  }, [updateCalibration]);
+    updateCalibration({ ...IDLE_CALIBRATION, view });
+  }, [updateCalibration, view]);
 
-  // Frame evaluation step called per requestAnimationFrame
+  const startClassroomCalibration = useCallback(() => {
+    beginClassroomCalibration(classroomRef.current);
+    setIsClassroomCalibrating(true);
+  }, []);
+
+  const changeView = useCallback(
+    (next: CameraView) => {
+      setView(next);
+      resetMeasurements();
+      updateCalibration({ ...IDLE_CALIBRATION, view: next });
+    },
+    [resetMeasurements, updateCalibration]
+  );
+
+  /**
+   * Frame evaluation step called per requestAnimationFrame.
+   * `rawEyeDistanceCm` is the live iris measurement (front view), if a face was found.
+   */
   const evaluateFrame = useCallback(
-    (detectedPoses: DetectedPose[], dt: number, isMirrored: boolean, options: AudioOptions): EvaluationResult => {
-      const primary = pickPrimaryPose(detectedPoses);
+    (
+      detectedPoses: DetectedPose[],
+      dt: number,
+      isMirrored: boolean,
+      options: AudioOptions,
+      rawEyeDistanceCm?: number
+    ): EvaluationResult => {
+      eyeDistanceRef.current = smoothScalar(eyeDistanceRef.current, rawEyeDistanceCm, dt, 0.6);
+      const eyeDistanceCm = eyeDistanceRef.current;
       const calib = calibRef.current;
 
-      if (calib.phase !== 'idle' && calib.phase !== 'failed') {
+      if (mode === 'personal' && calib.phase !== 'idle' && calib.phase !== 'failed') {
         if (pendingStartVoiceRef.current) {
           pendingStartVoiceRef.current = false;
-          handleCalibrationEvents(startCalibrationState().events, options);
+          handleCalibrationEvents(startCalibrationState(calib.view).events, options);
         }
-        const { state, events } = stepCalibration(calib, primary?.metrics, dt);
+        const primary = pickPrimaryPose(detectedPoses, calib.view);
+        const cfg = { ...DEFAULT_CALIBRATION_CONFIG, asymmetryAdvisoryDeg: thresholds.maxShoulderAngle };
+        const { state, events } = stepCalibration(calib, primary?.metrics, dt, cfg, eyeDistanceCm);
         if (state !== calib) updateCalibration(state);
         handleCalibrationEvents(events, options);
 
@@ -141,15 +186,20 @@ export function usePostureEvaluator(initialOptions?: {
       let res: EvaluationResult;
 
       if (mode === 'personal') {
-        res = evaluatePersonalPosture(
-          detectedPoses,
-          dt,
-          badDurationRef.current,
+        const primary = pickPrimaryPose(detectedPoses, view);
+        smoothedRef.current = primary ? smoothMetrics(smoothedRef.current, primary.metrics, dt) : undefined;
+        const smoothedPoses = primary && smoothedRef.current ? [{ ...primary, metrics: smoothedRef.current }] : [];
+
+        res = evaluatePersonalPosture(smoothedPoses, dt, badDurationRef.current, {
+          view,
           baseline,
           thresholds,
-          delaySeconds
-        );
+          delaySeconds,
+          eyeDistanceCm: view === 'front' ? eyeDistanceCm : undefined,
+          previous: prevTelemetryRef.current,
+        });
         badDurationRef.current = res.violationDuration;
+        prevTelemetryRef.current = res.telemetry;
 
         if (res.isConfirmedViolation) {
           const { clip, text } = pickAlertClip('personal', res.violationKinds);
@@ -170,14 +220,19 @@ export function usePostureEvaluator(initialOptions?: {
           wasConfirmedRef.current = res.isConfirmedViolation;
         }
       } else {
-        res = evaluateClassroomPosture(
+        const classroomRes = evaluateClassroomPosture(
           detectedPoses,
           dt,
-          studentTimersRef.current,
+          classroomRef.current,
           thresholds,
           delaySeconds,
           isMirrored
         );
+        res = classroomRes;
+        if (classroomRes.calibratedStudents !== undefined) {
+          setIsClassroomCalibrating(false);
+          callbacksRef.current?.onClassroomCalibrated?.(classroomRes.calibratedStudents);
+        }
 
         const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
         if (res.isConfirmedViolation && firstViolator) {
@@ -193,19 +248,22 @@ export function usePostureEvaluator(initialOptions?: {
       setLastResult(res);
       return res;
     },
-    [mode, baseline, thresholds, delaySeconds, handleCalibrationEvents, updateCalibration, speak]
+    [mode, view, baseline, thresholds, delaySeconds, handleCalibrationEvents, updateCalibration, speak]
   );
 
   const resetEvaluator = useCallback(() => {
-    badDurationRef.current = 0;
-    studentTimersRef.current = {};
+    resetMeasurements();
+    classroomRef.current = createClassroomState();
+    setIsClassroomCalibrating(false);
     wasConfirmedRef.current = false;
     setLastResult(EMPTY_EVALUATION);
-  }, []);
+  }, [resetMeasurements]);
 
   return {
     mode,
     setMode,
+    view,
+    setView: changeView,
     thresholds,
     setThresholds,
     delaySeconds,
@@ -216,6 +274,8 @@ export function usePostureEvaluator(initialOptions?: {
     isCalibrating: isCalibrationActive(calibration),
     startCalibration,
     cancelCalibration,
+    isClassroomCalibrating,
+    startClassroomCalibration,
     evaluateFrame,
     resetEvaluator,
     lastResult,

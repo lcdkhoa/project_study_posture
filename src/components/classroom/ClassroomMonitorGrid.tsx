@@ -5,11 +5,12 @@ import type { EvaluationResult } from '@/modules/posture/types/posture.types.ts'
 
 interface ClassroomMonitorGridProps {
   evalResult: EvaluationResult;
+  isCalibrating: boolean;
 }
 
-export function ClassroomMonitorGrid({ evalResult }: ClassroomMonitorGridProps) {
+export function ClassroomMonitorGrid({ evalResult, isCalibrating }: ClassroomMonitorGridProps) {
   const students = evalResult.annotatedPoses;
-  const standardClassroomNeckRatio = 0.54;
+  const missingBaseline = students.some((s) => s.readings && !s.readings.hasBaseline);
 
   return (
     <div id="panel-classroom" className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-sm">
@@ -29,6 +30,19 @@ export function ClassroomMonitorGrid({ evalResult }: ClassroomMonitorGridProps) 
         </div>
       </div>
 
+      {isCalibrating ? (
+        <p className="text-xs text-indigo-200 bg-indigo-950/50 border border-indigo-500/30 rounded-xl p-3">
+          Đang ghi mốc: các em ngồi thẳng lưng, nhìn lên bảng, giữ yên 3 giây...
+        </p>
+      ) : (
+        missingBaseline && (
+          <p className="text-xs text-amber-200 bg-amber-950/40 border border-amber-500/30 rounded-xl p-3">
+            Có học sinh chưa có mốc tư thế: máy mới chỉ đo được lệch vai, chưa đo được cúi đầu. Bấm{' '}
+            <strong>Ghi mốc cả lớp</strong> khi các em đang ngồi thẳng.
+          </p>
+        )
+      )}
+
       {/* Live Student Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
         {students.length === 0 ? (
@@ -38,9 +52,7 @@ export function ClassroomMonitorGrid({ evalResult }: ClassroomMonitorGridProps) 
         ) : (
           students.map((student, idx) => {
             const studentId = student.studentId || `HS #${idx + 1}`;
-            const m = student.metrics;
-            const neckPct = Math.round((m.neckVerticalRatio / standardClassroomNeckRatio) * 100);
-            const tiltDeg = m.shoulderAngleDeg;
+            const r = student.readings;
 
             const isConfirmed = student.isViolating;
             const isWarning = student.isWarning;
@@ -74,10 +86,12 @@ export function ClassroomMonitorGrid({ evalResult }: ClassroomMonitorGridProps) 
                     {statusLabel}
                   </span>
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-400 font-mono">
-                  <span>Cổ: {neckPct}%</span>
-                  <span>Lệch vai: {tiltDeg.toFixed(1)}°</span>
-                </div>
+                {r && (
+                  <div className="flex justify-between text-[11px] text-slate-400 font-mono">
+                    <span>Đầu: {r.headHeightPct !== undefined ? `${r.headHeightPct}%` : 'chưa mốc'}</span>
+                    <span>Lệch vai: {r.shoulderTiltDeg.toFixed(1)}°</span>
+                  </div>
+                )}
               </div>
             );
           })

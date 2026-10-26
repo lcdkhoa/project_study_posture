@@ -12,6 +12,9 @@ export class ReportExporter {
     lines.push(`"Mã phiên:","${session.id}"`);
     lines.push(`"Tiêu đề:","${session.title}"`);
     lines.push(`"Chế độ:","${session.mode === 'personal' ? 'Cá nhân (1 HS)' : 'Lớp học (Nhiều HS)'}"`);
+    if (session.cameraView) {
+      lines.push(`"Vị trí camera:","${session.cameraView === 'side' ? 'Bên hông (đo góc theo độ)' : 'Chính diện'}"`);
+    }
     lines.push(`"Thời gian bắt đầu:","${session.startTime}"`);
     lines.push(`"Thời gian kết thúc:","${session.endTime || ''}"`);
     lines.push(`"Tổng thời lượng (giây):",${session.totalSeconds}`);
@@ -23,8 +26,29 @@ export class ReportExporter {
     // Breakdown
     lines.push('"PHÂN LOẠI VI PHẠM","SỐ LẦN CẢNH BÁO"');
     lines.push(`"Ngồi quá gần màn hình",${session.violationsBreakdown.closeCount}`);
-    lines.push(`"Lệch vai (Nghiêng cột sống)",${session.violationsBreakdown.tiltCount}`);
-    lines.push(`"Gù / Cúi gục đầu",${session.violationsBreakdown.slouchCount}`);
+    lines.push(`"Lệch vai / nghiêng đầu",${session.violationsBreakdown.tiltCount}`);
+    lines.push(`"Cúi đầu / gập người",${session.violationsBreakdown.slouchCount}`);
+    lines.push('');
+
+    // Exposure time: how long each unfavourable posture lasted
+    if (session.postureSeconds) {
+      const total = Math.max(1, session.totalSeconds);
+      const pct = (s: number) => `${Math.round((s / total) * 100)}%`;
+      lines.push('"THỜI GIAN Ở TƯ THẾ BẤT LỢI","GIÂY","TỶ LỆ PHIÊN"');
+      lines.push(`"Ngồi quá gần màn hình",${session.postureSeconds.close},"${pct(session.postureSeconds.close)}"`);
+      lines.push(`"Lệch vai / nghiêng đầu",${session.postureSeconds.tilt},"${pct(session.postureSeconds.tilt)}"`);
+      lines.push(`"Cúi đầu / gập người",${session.postureSeconds.slouch},"${pct(session.postureSeconds.slouch)}"`);
+      lines.push('');
+    }
+
+    if (session.screeningAdvice) {
+      lines.push(`"LỜI KHUYÊN:","${session.screeningAdvice.replace(/"/g, '""')}"`);
+      lines.push('');
+    }
+
+    lines.push(
+      '"PHƯƠNG PHÁP:","Ngưỡng cúi cổ/gập thân theo thang RULA (McAtamney & Corlett, 1993); khoảng cách màn hình theo OSHA (50–100 cm); khoảng cách đo theo cỡ mống mắt ~11,7 mm (MediaPipe Iris). Các số đo là độ thay đổi so với tư thế ngồi thẳng lúc hiệu chuẩn. Ứng dụng không chẩn đoán bệnh cột sống. Nguồn: docs/references/nguon-khoa-hoc.html"'
+    );
     lines.push('');
 
     // Student reports (Classroom mode)

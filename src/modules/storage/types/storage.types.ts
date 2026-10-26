@@ -1,9 +1,9 @@
+import type { PostureThresholds } from '../../posture/types/posture.types.ts';
+import type { CameraView } from '../../vision/types/vision.types.ts';
+
 export interface SystemSettings {
-  thresholds: {
-    maxShoulderAngle: number;    // Độ nghiêng vai tối đa (độ, mặc định 8)
-    maxProximityRatio: number;   // Cận màn hình tối đa (% so với chuẩn, mặc định 125)
-    minNeckRatio: number;        // Tỷ lệ cổ tối thiểu (% so với chuẩn, mặc định 78)
-  };
+  thresholds: PostureThresholds; // Ngưỡng cảnh báo (nguồn từng ngưỡng: posture-science.ts)
+  cameraView: CameraView;        // Camera đặt chính diện hay bên hông
   detectionDelaySeconds: number; // Độ trễ xác nhận vi phạm (2, 3, 5s)
   soundAlertEnabled: boolean;    // Bật/tắt âm thanh cảnh báo
   speechAlertEnabled: boolean;   // Bật/tắt giọng đọc tiếng Việt
@@ -12,13 +12,19 @@ export interface SystemSettings {
   cameraFacing: 'user' | 'environment'; // Camera trước / sau
   cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
   largeView: boolean;            // Bố cục khung camera lớn
+  cameraFocalRatio?: number | null; // Tiêu cự camera / bề rộng ảnh, đo bằng thước (không phụ thuộc độ phân giải)
   personalBaseline?: SavedBaseline | null; // Tư thế chuẩn đã hiệu chuẩn (chế độ Cá nhân)
 }
 
 export interface SavedBaseline {
+  view: CameraView;
   shoulderWidth: number;
   neckVerticalRatio: number;
   tiltOffsetDeg: number;
+  headTiltOffsetDeg?: number;
+  neckAngleDeg?: number;
+  trunkAngleDeg?: number;
+  eyeDistanceCm?: number;
   calibratedAt: string;
 }
 
@@ -35,8 +41,15 @@ export interface SessionRecord {
   violationsBreakdown: {
     closeCount: number;          // Số lần cúi quá gần
     tiltCount: number;           // Số lần vẹo vai
-    slouchCount: number;         // Số lần gù/cúi gục đầu
+    slouchCount: number;         // Số lần cúi đầu / gập người
   };
+  cameraView?: CameraView;       // Vị trí camera trong phiên
+  postureSeconds?: {             // Tổng thời gian (giây) có từng loại tư thế bất lợi
+    close: number;
+    tilt: number;
+    slouch: number;
+  };
+  screeningAdvice?: string;      // Lời khuyên khám sàng lọc (không phải chẩn đoán)
   studentReports?: {             // Dành cho chế độ lớp học
     studentId: string;
     studentName: string;

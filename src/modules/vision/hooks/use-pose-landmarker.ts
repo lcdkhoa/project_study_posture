@@ -5,7 +5,7 @@ import type { DetectedPose } from '../types/vision.types.ts';
 import { analyzeSinglePose } from '../services/pose-analyzer.ts';
 
 // Must match the exact @mediapipe/tasks-vision version in package.json
-const MEDIAPIPE_VERSION = '0.10.35';
+export const MEDIAPIPE_VERSION = '0.10.35';
 
 const MODEL_SOURCES = [
   {
@@ -94,7 +94,9 @@ export function usePoseLandmarker() {
 
         if (result?.landmarks && result.landmarks.length > 0) {
           for (const lm of result.landmarks) {
-            const metrics = analyzeSinglePose(lm);
+            // Landmarks are normalized per axis; the aspect ratio restores true angles
+            const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
+            const metrics = analyzeSinglePose(lm, aspect);
             if (metrics) {
               validPoses.push({ landmarks: lm, metrics });
             }

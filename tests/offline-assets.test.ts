@@ -14,6 +14,7 @@ test('MediaPipe CDN fallback version matches the installed package', async () =>
 
 test('Offline assets are bundled and the UI loads nothing from external hosts', async () => {
   await fs.access('public/models/pose_landmarker_lite.task');
+  await fs.access('public/models/face_landmarker.task');
   await fs.access('public/mediapipe/wasm/vision_wasm_internal.wasm');
 
   const layout = await fs.readFile('src/app/layout.tsx', 'utf-8');
