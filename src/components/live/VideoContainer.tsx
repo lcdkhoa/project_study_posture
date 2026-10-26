@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvaluationResult, PostureMode } from '@/modules/posture/types/posture.types.ts';
+import type { CameraDevice, CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
 
 interface VideoContainerProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -12,14 +13,70 @@ interface VideoContainerProps {
   mode: PostureMode;
   isCalibrating: boolean;
   calibrationCountdown: number;
+  isCalibrated: boolean;
   evalResult: EvaluationResult;
   delaySeconds: number;
+  cameraFacing: CameraFacing;
+  cameraDevices: CameraDevice[];
+  cameraDeviceId?: string;
+  isLargeView: boolean;
+  videoAspect?: { width: number; height: number } | null;
+  errorText?: string | null;
   onStartCamera: () => void;
   onStartCalibration: () => void;
   onToggleMirror: () => void;
+  onSwitchFacing: () => void;
+  onSelectDevice: (deviceId: string) => void;
+  onToggleLargeView: () => void;
   onResetStats: () => void;
   onDelayChange: (delay: number) => void;
   onSaveSession: () => void;
+}
+
+interface ControlButtonProps {
+  icon: string;
+  label: string;
+  caption: string;
+  onClick: () => void;
+  disabled?: boolean;
+  step?: number;
+  variant?: 'primary' | 'success' | 'neutral';
+  active?: boolean;
+}
+
+/**
+ * Button with an always-visible caption (phones have no hover) plus a tooltip.
+ */
+function ControlButton({ icon, label, caption, onClick, disabled, step, variant = 'neutral', active }: ControlButtonProps) {
+  const variantClass =
+    variant === 'success'
+      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500/40 text-white'
+      : variant === 'primary'
+        ? 'bg-indigo-600 hover:bg-indigo-500 border-indigo-500/40 text-white'
+        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={caption}
+      aria-label={`${label}: ${caption}`}
+      className={`flex flex-col items-start gap-1 text-left px-3 py-2.5 rounded-xl border transition disabled:opacity-40 disabled:pointer-events-none ${variantClass}`}
+    >
+      <span className="flex items-center gap-1.5 text-xs font-semibold">
+        {step !== undefined && (
+          <span className="w-4 h-4 rounded-full bg-white/20 text-[10px] flex items-center justify-center">{step}</span>
+        )}
+        <span>{icon}</span>
+        <span>{label}</span>
+        {active !== undefined && (
+          <span className={active ? 'text-indigo-300 font-bold' : 'text-slate-500 font-bold'}>{active ? 'BẬT' : 'TẮT'}</span>
+        )}
+      </span>
+      <span className="text-[11px] leading-snug opacity-75 font-normal">{caption}</span>
+    </button>
+  );
 }
 
 export function VideoContainer({
@@ -31,15 +88,56 @@ export function VideoContainer({
   mode,
   isCalibrating,
   calibrationCountdown,
+  isCalibrated,
   evalResult,
   delaySeconds,
+  cameraFacing,
+  cameraDevices,
+  cameraDeviceId,
+  isLargeView,
+  videoAspect,
+  errorText,
   onStartCamera,
   onStartCalibration,
   onToggleMirror,
+  onSwitchFacing,
+  onSelectDevice,
+  onToggleLargeView,
   onResetStats,
   onDelayChange,
   onSaveSession,
 }: VideoContainerProps) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [showHelp, setShowHelp] = useState<boolean>(false);
+
+  // CSS fullscreen always works (iPhone Safari has no element fullscreen);
+  // the Fullscreen API additionally hides the browser bars where supported.
+  const enterFullscreen = useCallback(() => {
+    setIsFullscreen(true);
+    frameRef.current?.requestFullscreen?.().catch(() => undefined);
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) setIsFullscreen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
   const isDanger = evalResult.isConfirmedViolation;
   const isWarning = evalResult.hasViolation && !evalResult.isConfirmedViolation;
 
@@ -52,7 +150,14 @@ export function VideoContainer({
       ? 'Cột sống và khoảng cách mắt đang ở trạng thái tốt'
       : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt';
 
-  if (isDanger) {
+  const noStudent = evalResult.annotatedPoses.length === 0 && !isCalibrating;
+
+  if (noStudent) {
+    bannerClass = 'bg-slate-900/85 border-slate-600 text-slate-200';
+    bannerIcon = '👀';
+    bannerTitle = mode === 'personal' ? 'CHƯA THẤY HỌC SINH' : 'CHƯA THẤY HỌC SINH NÀO';
+    bannerDesc = 'Hãy ngồi vào giữa khung hình, thấy rõ đầu và hai vai';
+  } else if (isDanger) {
     bannerClass = 'bg-rose-950/90 border-rose-500 text-rose-100';
     bannerIcon = '🚨';
     bannerTitle =
@@ -70,61 +175,47 @@ export function VideoContainer({
     bannerDesc = evalResult.reasons.join(' • ');
   }
 
+  const overlayButtonClass =
+    'px-3 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-900/90 backdrop-blur border border-slate-600/60 text-white text-xs font-semibold transition';
+
   return (
     <div className="flex flex-col gap-4">
       {/* Video & Canvas Frame */}
       <div
+        ref={frameRef}
         id="video-container"
-        className={`relative bg-slate-900 rounded-2xl border-2 overflow-hidden aspect-video flex items-center justify-center shadow-2xl transition-all duration-300 ${
-          isDanger ? 'danger-ring border-rose-500' : 'border-slate-800'
-        }`}
+        // Frame follows the camera's own shape (landscape webcam, portrait phone)
+        style={isFullscreen ? undefined : { aspectRatio: videoAspect ? `${videoAspect.width} / ${videoAspect.height}` : '16 / 9' }}
+        className={`relative bg-black overflow-hidden flex items-center justify-center shadow-2xl transition-all duration-300 ${
+          isFullscreen ? 'fixed inset-0 z-50 w-screen h-[100dvh]' : `rounded-2xl border-2 w-full ${isLargeView ? 'max-h-[85vh]' : 'max-h-[75vh]'}`
+        } ${isDanger ? 'danger-ring border-rose-500' : 'border-slate-800'}`}
       >
         {/* Hidden Raw Video */}
         <video ref={videoRef} className="hidden" playsInline muted />
 
-        {/* Output Canvas */}
-        <canvas ref={canvasRef} className="w-full h-full object-cover" />
+        {/* Output Canvas: contain so students at the edges stay visible */}
+        <canvas ref={canvasRef} className="w-full h-full object-contain" />
 
         {/* Placeholder Before Camera Starts */}
         {!isActive && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/95 p-6 text-center z-10">
-            <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-4 text-indigo-400">
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="1.5"
-                  d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-                />
-              </svg>
-            </div>
             <h2 className="text-lg font-semibold text-white mb-1">Hệ Thống AI Giám Sát Tư Thế Học Đường</h2>
             <p className="text-xs sm:text-sm text-slate-400 max-w-md mb-5">
-              Hỗ trợ cả chế độ <strong>Góc học tập cá nhân</strong> và{' '}
-              <strong>Camera giám sát nhiều học sinh trong lớp học</strong> (tối đa 6 học sinh cùng lúc
-              bằng MediaPipe Tasks Vision WebAssembly).
+              Hỗ trợ <strong>Góc học tập cá nhân</strong> và <strong>giám sát nhiều học sinh trong lớp</strong> (tối
+              đa 6 học sinh cùng lúc). AI chạy ngay trên máy này, hình ảnh không gửi đi đâu và không cần internet.
             </p>
             <button
               onClick={onStartCamera}
               disabled={isLoadingAi}
               className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition flex items-center gap-2"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              {isLoadingAi ? 'Đang nạp mô hình AI (Tasks Vision)...' : 'Bật Camera & Khởi Động AI'}
+              <span className="w-5 h-5 rounded-full bg-white/20 text-[11px] flex items-center justify-center">1</span>
+              {isLoadingAi ? 'Đang nạp mô hình AI...' : 'Bật Camera & Khởi Động AI'}
             </button>
+            <p className="text-[11px] text-slate-500 mt-3 max-w-sm">
+              Trình duyệt sẽ hỏi quyền dùng Camera, hãy chọn <strong>Cho phép</strong>.
+            </p>
+            {errorText && <p className="text-xs text-rose-300 mt-3 max-w-md">{errorText}</p>}
           </div>
         )}
 
@@ -133,19 +224,41 @@ export function VideoContainer({
           <div
             className={`absolute top-4 left-4 right-4 flex items-center justify-between px-4 py-3 rounded-xl backdrop-blur-md border z-20 transition-all ${bannerClass}`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <span className="text-2xl">{bannerIcon}</span>
-              <div>
+              <div className="min-w-0">
                 <div className="font-bold text-xs sm:text-sm uppercase tracking-wider">{bannerTitle}</div>
-                <div className="text-xs opacity-90 truncate max-w-xs sm:max-w-md">{bannerDesc}</div>
+                <div className="text-xs opacity-90 truncate">{bannerDesc}</div>
               </div>
             </div>
 
             {evalResult.hasViolation && mode === 'personal' && (
-              <div className="bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+              <div className="bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg shrink-0">
                 Vi phạm: <span>{evalResult.violationDuration.toFixed(1)}</span>s
               </div>
             )}
+          </div>
+        )}
+
+        {/* Quick camera buttons on the video, like a phone camera app */}
+        {isActive && (
+          <div className="absolute bottom-4 right-4 z-20 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={onSwitchFacing}
+              className={overlayButtonClass}
+              title="Chuyển giữa camera trước và camera sau (điện thoại, máy tính bảng)"
+            >
+              🔄 {cameraFacing === 'user' ? 'Camera sau' : 'Camera trước'}
+            </button>
+            <button
+              type="button"
+              onClick={isFullscreen ? exitFullscreen : enterFullscreen}
+              className={overlayButtonClass}
+              title={isFullscreen ? 'Thoát toàn màn hình (phím Esc)' : 'Phóng khung camera ra toàn màn hình'}
+            >
+              {isFullscreen ? '✕ Thoát toàn màn hình' : '⛶ Toàn màn hình'}
+            </button>
           </div>
         )}
 
@@ -163,82 +276,146 @@ export function VideoContainer({
         )}
       </div>
 
-      {/* Action Controls Bar */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {mode === 'personal' && (
-            <button
-              onClick={onStartCalibration}
-              disabled={!isActive || isCalibrating}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white font-semibold text-xs transition flex items-center gap-2 shadow-lg shadow-emerald-600/20"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>1. Hiệu chuẩn Tư thế gốc (3s)</span>
-            </button>
-          )}
-
-          <button
-            onClick={onToggleMirror}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition flex items-center gap-1.5"
-          >
-            <span>🔄 Lật gương:</span>
-            <span className={isMirrored ? 'text-indigo-400 font-bold' : 'text-slate-400 font-bold'}>
-              {isMirrored ? 'BẬT' : 'TẮT'}
+      {/* Action Controls */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-slate-300">
+            Điều khiển
+            <span className="font-normal text-slate-500">
+              {' '}— làm theo thứ tự các bước được đánh số
             </span>
-          </button>
-
+          </div>
           <button
-            onClick={onResetStats}
-            className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs border border-slate-700 transition"
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold hover:bg-slate-700"
+            title="Hướng dẫn sử dụng"
+            aria-expanded={showHelp}
           >
-            Đặt lại thống kê
-          </button>
-
-          <button
-            onClick={onSaveSession}
-            disabled={!isActive}
-            className="px-3.5 py-2.5 rounded-xl bg-indigo-600/90 hover:bg-indigo-600 disabled:opacity-40 text-white font-medium text-xs border border-indigo-500/30 transition flex items-center gap-1.5 shadow-sm"
-          >
-            <span>💾</span> Lưu Phiên Học
+            ?
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span>Độ trễ báo lỗi:</span>
-          <select
-            value={delaySeconds}
-            onChange={(e) => onDelayChange(Number(e.target.value))}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-medium focus:outline-none focus:border-indigo-500"
-          >
-            <option value="2">2 giây</option>
-            <option value="3">3 giây</option>
-            <option value="5">5 giây</option>
-          </select>
+        {showHelp && (
+          <ol className="text-xs text-slate-300 bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-1.5 list-decimal list-inside">
+            <li><strong>Bật camera</strong>: bấm nút giữa khung hình và cho phép trình duyệt dùng camera.</li>
+            <li>
+              <strong>Hiệu chuẩn</strong> (chế độ Cá nhân): ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em.
+            </li>
+            <li>
+              <strong>Ngồi học</strong>: máy tự cảnh báo bằng tiếng beep, giọng nói và khung đỏ khi em ngồi sai quá{' '}
+              {delaySeconds} giây.
+            </li>
+            <li><strong>Lưu phiên</strong>: cuối buổi bấm Lưu để xem lại và xuất báo cáo ở trang Lịch Sử Phiên.</li>
+            <li>
+              Dùng <strong>Camera sau</strong> trên điện thoại để quay cả nhóm. <strong>Toàn màn hình</strong> để xem to
+              như app camera (bấm Esc để thoát).
+            </li>
+          </ol>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {mode === 'personal' && (
+            <ControlButton
+              step={2}
+              icon="🎯"
+              variant="success"
+              label={isCalibrated ? 'Hiệu chuẩn lại' : 'Hiệu chuẩn tư thế (3s)'}
+              caption="Ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em"
+              onClick={onStartCalibration}
+              disabled={!isActive || isCalibrating}
+            />
+          )}
+          <ControlButton
+            step={mode === 'personal' ? 4 : 3}
+            icon="💾"
+            variant="primary"
+            label="Lưu phiên học"
+            caption="Lưu thời gian, % ngồi đúng và số lần cảnh báo để xem ở trang Lịch Sử"
+            onClick={onSaveSession}
+            disabled={!isActive}
+          />
+          <ControlButton
+            icon="🪞"
+            label="Lật gương"
+            caption="Đảo hình trái–phải cho giống soi gương. Nên tắt khi dùng camera sau"
+            onClick={onToggleMirror}
+            active={isMirrored}
+          />
+          <ControlButton
+            icon="🖥️"
+            label="Khung lớn"
+            caption="Cho khung camera rộng hết trang, các bảng số liệu chuyển xuống dưới"
+            onClick={onToggleLargeView}
+            active={isLargeView}
+          />
+          <ControlButton
+            icon="↺"
+            label="Đặt lại thống kê"
+            caption="Xóa đồng hồ và số lần cảnh báo, bắt đầu đếm lại từ đầu"
+            onClick={onResetStats}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-400">
+          <label className="flex flex-col gap-1" title="Sai tư thế liên tục bao lâu thì mới phát cảnh báo">
+            <span className="font-semibold text-slate-300">⏱️ Độ trễ báo lỗi</span>
+            <select
+              value={delaySeconds}
+              onChange={(e) => onDelayChange(Number(e.target.value))}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-medium focus:outline-none focus:border-indigo-500"
+            >
+              <option value="2">2 giây</option>
+              <option value="3">3 giây</option>
+              <option value="5">5 giây</option>
+            </select>
+            <span className="text-[11px] text-slate-500">
+              Sai tư thế liên tục bao lâu mới cảnh báo. Càng lớn càng ít báo nhầm.
+            </span>
+          </label>
+
+          {cameraDevices.length > 1 && (
+            <label className="flex flex-col gap-1" title="Chọn webcam khi máy có nhiều camera">
+              <span className="font-semibold text-slate-300">📷 Chọn camera</span>
+              <select
+                value={cameraDeviceId || ''}
+                onChange={(e) => onSelectDevice(e.target.value)}
+                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-medium focus:outline-none focus:border-indigo-500"
+              >
+                <option value="">Mặc định ({cameraFacing === 'user' ? 'camera trước' : 'camera sau'})</option>
+                {cameraDevices.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[11px] text-slate-500">Máy có webcam rời (USB) thì chọn ở đây.</span>
+            </label>
+          )}
         </div>
       </div>
 
       {/* Guide Box for Science Fair (KHKT) */}
-      <div className="bg-indigo-950/30 border border-indigo-500/30 rounded-2xl p-4 text-xs text-indigo-200 space-y-1.5">
-        <div className="font-bold text-indigo-300 flex items-center gap-1.5 text-sm">
-          <span>💡</span> Nguyên lý hoạt động ở Chế độ Lớp học (Nhiều học sinh):
-        </div>
-        <p>
-          • Hệ thống dùng mô hình <strong>Multi-Pose Landmarker</strong> quét đồng thời tới{' '}
-          <strong>6 học sinh</strong> trong khung hình camera mà không cần hiệu chuẩn từng người.
-        </p>
-        <p>
-          • Thuật toán tính <strong>Tỷ lệ nội tại (Intrinsic Ratio)</strong>: So sánh khoảng cách
-          thẳng đứng từ <em>Mũi xuống trung điểm hai Vai</em> chia cho <em>Độ rộng Vai</em> của chính
-          học sinh đó. Nhờ vậy học sinh ngồi bàn đầu (to) hay bàn sau (nhỏ) đều đo chính xác độ gù
-          cổ và vẹo vai.
-        </p>
-        <p>
-          • Trên màn hình giáo viên, học sinh nào cúi gục hoặc lệch vai sẽ bị đóng khung đỏ kèm mã
-          số <strong>(HS #1, HS #2...)</strong> để giáo viên nhắc nhở đích danh.
-        </p>
-      </div>
+      {mode === 'classroom' && (
+        <details className="bg-indigo-950/30 border border-indigo-500/30 rounded-2xl p-4 text-xs text-indigo-200 space-y-1.5">
+          <summary className="font-bold text-indigo-300 cursor-pointer text-sm">
+            💡 Nguyên lý hoạt động ở Chế độ Lớp học (Nhiều học sinh)
+          </summary>
+          <p className="mt-2">
+            • Hệ thống dùng mô hình <strong>Multi-Pose Landmarker</strong> quét đồng thời tới{' '}
+            <strong>6 học sinh</strong> trong khung hình camera mà không cần hiệu chuẩn từng người.
+          </p>
+          <p>
+            • Thuật toán tính <strong>Tỷ lệ nội tại (Intrinsic Ratio)</strong>: So sánh khoảng cách thẳng đứng từ{' '}
+            <em>Mũi xuống trung điểm hai Vai</em> chia cho <em>Độ rộng Vai</em> của chính học sinh đó. Nhờ vậy học sinh
+            ngồi bàn đầu (to) hay bàn sau (nhỏ) đều đo chính xác độ gù cổ và vẹo vai.
+          </p>
+          <p>
+            • Trên màn hình giáo viên, học sinh nào cúi gục hoặc lệch vai sẽ bị đóng khung đỏ kèm mã số{' '}
+            <strong>(HS #1, HS #2...)</strong> để giáo viên nhắc nhở đích danh.
+          </p>
+        </details>
+      )}
     </div>
   );
 }

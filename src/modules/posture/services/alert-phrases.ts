@@ -7,10 +7,10 @@ export type AlertClipKey = ViolationKind | 'generic' | 'classroom';
  * public/audio/<key>.mp3; the text is spoken by the browser when the file is missing.
  */
 export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }> = {
-  close: { label: 'Ngồi quá gần', text: 'Em ngồi xa màn hình ra một chút nhé' },
+  close: { label: 'Ngồi quá gần', text: 'Ngồi xa màn hình ra' },
   tilt: { label: 'Lệch vai', text: 'Em ngồi cân hai vai lại nhé' },
-  slouch: { label: 'Cúi gục / gù', text: 'Em ngồi thẳng lưng lên nhé' },
-  generic: { label: 'Nhắc chung', text: 'Vui lòng ngồi thẳng lưng lên' },
+  slouch: { label: 'Cúi gục / gù', text: 'Ngồi thẳng lưng lên nhé' },
+  generic: { label: 'Nhắc chung', text: 'Ngồi thẳng lưng lên nhé' },
   classroom: { label: 'Nhắc cả lớp', text: 'Các em chú ý tư thế ngồi nhé' },
 };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { SessionStats, LogEntry } from '../types/analytics.types.ts';
 import type { SessionRecord } from '../../storage/types/storage.types.ts';
 import type { PostureMode, AlertEvent } from '../../posture/types/posture.types.ts';
@@ -15,14 +15,8 @@ export function useSessionTelemetry() {
     slouchCount: 0,
   });
 
-  const [logs, setLogs] = useState<LogEntry[]>([
-    {
-      id: 'init',
-      timestamp: new Date().toLocaleTimeString('vi-VN'),
-      message: 'Hệ thống AI Posture Guard sẵn sàng.',
-      type: 'info',
-    },
-  ]);
+  // Starts empty: a timestamp rendered on the server would not match the client (hydration error)
+  const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const startTimeRef = useRef<string>(new Date().toISOString());
 
@@ -36,6 +30,10 @@ export function useSessionTelemetry() {
     };
     setLogs((prev) => [newEntry, ...prev.slice(0, 99)]); // Keep last 100 logs
   }, []);
+
+  useEffect(() => {
+    addLog('Hệ thống AI Posture Guard sẵn sàng.', 'info');
+  }, [addLog]);
 
   const updateTick = useCallback((dt: number, isBad: boolean, newAlerts: AlertEvent[] = []) => {
     setStats((prev) => {
