@@ -2,10 +2,12 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import type { SystemSettings } from '../types/storage.types.ts';
+import { DEFAULT_THRESHOLDS } from '../../posture/services/posture-science.ts';
 
 // Client-side mirror of DEFAULT_SETTINGS (the repo module imports node:fs)
 const CLIENT_DEFAULTS: SystemSettings = {
-  thresholds: { maxShoulderAngle: 8, maxProximityRatio: 125, minNeckRatio: 78 },
+  thresholds: { ...DEFAULT_THRESHOLDS },
+  cameraView: 'front',
   detectionDelaySeconds: 3,
   soundAlertEnabled: true,
   speechAlertEnabled: true,

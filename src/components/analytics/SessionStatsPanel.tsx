@@ -64,16 +64,33 @@ export function SessionStatsPanel({
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
-              <span className="text-slate-400">Cúi gần:</span>
+              <span className="text-slate-400">Quá gần:</span>
               <span className="font-bold text-white">{stats.closeCount}</span>
             </div>
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
-              <span className="text-slate-400">Vẹo vai:</span>
+              <span className="text-slate-400">Lệch/nghiêng:</span>
               <span className="font-bold text-white">{stats.tiltCount}</span>
             </div>
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
-              <span className="text-slate-400">Gù/Cúi cổ:</span>
+              <span className="text-slate-400">Cúi/gập:</span>
               <span className="font-bold text-white">{stats.slouchCount}</span>
+            </div>
+          </div>
+          <div className="text-xs font-semibold text-slate-400 pt-1">
+            Thời gian ở tư thế bất lợi (giây):
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
+              <span className="text-slate-400">Quá gần:</span>
+              <span className="font-bold text-white">{Math.round(stats.postureSeconds.close)}</span>
+            </div>
+            <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
+              <span className="text-slate-400">Lệch/nghiêng:</span>
+              <span className="font-bold text-white">{Math.round(stats.postureSeconds.tilt)}</span>
+            </div>
+            <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
+              <span className="text-slate-400">Cúi/gập:</span>
+              <span className="font-bold text-white">{Math.round(stats.postureSeconds.slouch)}</span>
             </div>
           </div>
         </div>

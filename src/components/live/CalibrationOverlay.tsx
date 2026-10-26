@@ -2,6 +2,7 @@
 
 import React from 'react';
 import {
+  advisoryMessage,
   calibrationCountdown,
   FAILURE_MESSAGES,
   FRAMING_HINTS,
@@ -19,7 +20,7 @@ interface CalibrationOverlayProps {
  * themselves while getting into position.
  */
 export function CalibrationOverlay({ calibration, onRetry, onClose }: CalibrationOverlayProps) {
-  const { phase, issue, failure, restarts } = calibration;
+  const { phase, issue, failure, restarts, view, advisory } = calibration;
   if (phase === 'idle') return null;
 
   const showGuide = phase === 'positioning' || phase === 'sampling';
@@ -33,8 +34,10 @@ export function CalibrationOverlay({ calibration, onRetry, onClose }: Calibratio
   if (phase === 'positioning') {
     title = 'Bước 1/2 · Vào vị trí';
     body = issue
-      ? FRAMING_HINTS[issue]
-      : 'Tốt! Ngồi thẳng lưng, vai thả lỏng ngang nhau, mắt nhìn thẳng màn hình...';
+      ? FRAMING_HINTS[view][issue]
+      : view === 'side'
+        ? 'Tốt! Ngồi thẳng lưng, vai thả lỏng, mắt nhìn thẳng màn hình như lúc đọc bài...'
+        : 'Tốt! Ngồi thẳng lưng, vai thả lỏng ngang nhau, mắt nhìn thẳng màn hình...';
     if (issue) tone = 'bg-amber-950/90 border-amber-500/60 text-amber-100';
   } else if (phase === 'sampling') {
     title = 'Bước 2/2 · Giữ yên';
@@ -45,7 +48,9 @@ export function CalibrationOverlay({ calibration, onRetry, onClose }: Calibratio
   } else if (phase === 'done') {
     tone = 'bg-emerald-950/90 border-emerald-500/60 text-emerald-100';
     title = '✅ Đã ghi nhớ tư thế chuẩn';
-    body = 'Lần sau mở app không cần hiệu chuẩn lại, trừ khi em đổi chỗ ngồi hoặc dời máy.';
+    body = advisory
+      ? advisoryMessage(advisory)
+      : 'Lần sau mở app không cần hiệu chuẩn lại, trừ khi em đổi chỗ ngồi hoặc dời máy.';
   } else if (phase === 'failed') {
     tone = 'bg-rose-950/90 border-rose-500/60 text-rose-100';
     title = 'Hiệu chuẩn chưa được';
@@ -55,9 +60,13 @@ export function CalibrationOverlay({ calibration, onRetry, onClose }: Calibratio
   return (
     <>
       {showGuide && (
-        // Where to sit: the student's head and shoulders should fill this box
+        // Where to sit: head and shoulders (front) or ear, shoulder and hip (side) should fill this box
         <div
-          className={`absolute left-1/4 right-1/4 top-[12%] bottom-[6%] border-[3px] border-dashed rounded-[40%_40%_12px_12px] z-20 pointer-events-none transition-colors ${guideColor}`}
+          className={`absolute border-[3px] border-dashed z-20 pointer-events-none transition-colors ${guideColor} ${
+            view === 'side'
+              ? 'left-[20%] right-[20%] top-[6%] bottom-[4%] rounded-[30%_30%_12px_12px]'
+              : 'left-1/4 right-1/4 top-[12%] bottom-[6%] rounded-[40%_40%_12px_12px]'
+          }`}
         />
       )}
 

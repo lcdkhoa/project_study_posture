@@ -1,0 +1,93 @@
+import type { PostureThresholds } from '../types/posture.types.ts';
+
+/**
+ * Where every default threshold comes from. Full references with links:
+ * docs/references/nguon-khoa-hoc.html
+ *
+ * - 'standard': taken from a published assessment method or guideline.
+ * - 'engineering': chosen by the team (no medical standard exists); must be tuned by experiment.
+ */
+export interface ThresholdSource {
+  basis: 'standard' | 'engineering';
+  note: string;
+}
+
+export const DEFAULT_THRESHOLDS: PostureThresholds = {
+  maxShoulderAngle: 8,
+  maxHeadTiltDeg: 10,
+  minHeadHeightPct: 85,
+  maxNeckFlexionDeg: 20,
+  maxTrunkFlexionDeg: 20,
+  minEyeDistanceCm: 50,
+  maxProximityRatio: 125,
+};
+
+export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource> = {
+  maxNeckFlexionDeg: {
+    basis: 'standard',
+    note: 'RULA (McAtamney & Corlett, 1993): cổ cúi trên 20° là mức điểm cao nhất của tư thế cúi (3 điểm).',
+  },
+  maxTrunkFlexionDeg: {
+    basis: 'standard',
+    note: 'RULA/REBA: thân gập 0–20° và 20–60° là hai mức điểm khác nhau; mốc 20° lấy từ thang này.',
+  },
+  minEyeDistanceCm: {
+    basis: 'standard',
+    note: 'OSHA Computer Workstations eTool: khoảng cách nhìn màn hình nên từ 50–100 cm.',
+  },
+  maxProximityRatio: {
+    basis: 'engineering',
+    note: 'Chỉ dùng khi chưa đo được cm. Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc hiệu chuẩn.',
+  },
+  maxShoulderAngle: {
+    basis: 'engineering',
+    note: 'Không có chuẩn y khoa về số độ lệch vai khi ngồi. RULA chỉ cộng điểm khi nghiêng người sang bên, không nêu số độ.',
+  },
+  maxHeadTiltDeg: {
+    basis: 'engineering',
+    note: 'RULA cộng 1 điểm khi đầu nghiêng sang bên nhưng không nêu số độ; 10° là mốc nhóm chọn để vượt nhiễu đo.',
+  },
+  minHeadHeightPct: {
+    basis: 'engineering',
+    note: 'Camera chính diện không đổi được sang độ cúi (thiếu chiều sâu). Mốc 85% cần hiệu chỉnh bằng thí nghiệm; muốn đo theo độ, đặt camera nghiêng.',
+  },
+};
+
+/**
+ * RULA neck posture score from flexion relative to the upright head (McAtamney & Corlett, 1993):
+ * 0-10 deg = 1, 10-20 deg = 2, > 20 deg = 3, any extension = 4.
+ * Extension is only counted beyond a small margin so measurement noise around 0 is not scored as 4.
+ */
+export const EXTENSION_NOISE_MARGIN_DEG = 5;
+
+export function rulaNeckScore(flexionDeg: number): 1 | 2 | 3 | 4 {
+  if (flexionDeg < -EXTENSION_NOISE_MARGIN_DEG) return 4;
+  if (flexionDeg <= 10) return 1;
+  if (flexionDeg <= 20) return 2;
+  return 3;
+}
+
+export const RULA_NECK_LABELS: Record<1 | 2 | 3 | 4, string> = {
+  1: 'Cúi 0–10° (RULA 1)',
+  2: 'Cúi 10–20° (RULA 2)',
+  3: 'Cúi trên 20° (RULA 3)',
+  4: 'Ngửa cổ (RULA 4)',
+};
+
+/**
+ * Hysteresis: once a flag is on, the value must come back past the threshold by `margin`
+ * before it turns off, so a measurement hovering at the threshold does not flicker.
+ */
+export function exceedsAbove(value: number, threshold: number, wasOn: boolean, margin: number): boolean {
+  return wasOn ? value > threshold - margin : value > threshold;
+}
+
+export function exceedsBelow(value: number, threshold: number, wasOn: boolean, margin: number): boolean {
+  return wasOn ? value < threshold + margin : value < threshold;
+}
+
+export const HYSTERESIS = {
+  angleDeg: 2,
+  pct: 3,
+  cm: 3,
+};

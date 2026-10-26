@@ -19,8 +19,8 @@ export type AlertClipKey =
  */
 export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }> = {
   close: { label: 'Ngồi quá gần', text: 'Ngồi xa màn hình ra' },
-  tilt: { label: 'Lệch vai', text: 'Ngồi cân hai vai lại nhé' },
-  slouch: { label: 'Cúi gục / gù', text: 'Ngồi thẳng lưng lên nhé' },
+  tilt: { label: 'Lệch vai / nghiêng đầu', text: 'Ngồi cân hai vai lại nhé' },
+  slouch: { label: 'Cúi đầu / gập người', text: 'Ngồi thẳng lưng lên nhé' },
   generic: { label: 'Nhắc chung', text: 'Ngồi thẳng lưng lên nhé' },
   classroom: { label: 'Nhắc cả lớp', text: 'Các em chú ý tư thế ngồi nhé' },
   'good-job': { label: 'Khen khi sửa đúng', text: 'Tốt lắm, giữ tư thế này nhé' },
@@ -60,6 +60,6 @@ export function pickAlertClip(
 
 export const VIOLATION_LABELS: Record<ViolationKind, string> = {
   close: 'Ngồi quá gần',
-  tilt: 'Lệch vai',
-  slouch: 'Gù/Cúi gục',
+  tilt: 'Lệch vai / nghiêng đầu',
+  slouch: 'Cúi đầu / gập người',
 };

@@ -254,10 +254,23 @@ export default function HistoryPage() {
                 <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800 space-y-1.5">
                   <div className="font-semibold text-slate-300">Phân bố lỗi vi phạm:</div>
                   <div className="grid grid-cols-3 gap-2 text-slate-400">
-                    <div>Cúi gần: <strong className="text-white">{selectedSession.violationsBreakdown.closeCount}</strong></div>
-                    <div>Vẹo vai: <strong className="text-white">{selectedSession.violationsBreakdown.tiltCount}</strong></div>
-                    <div>Gù cổ: <strong className="text-white">{selectedSession.violationsBreakdown.slouchCount}</strong></div>
+                    <div>Quá gần: <strong className="text-white">{selectedSession.violationsBreakdown.closeCount}</strong></div>
+                    <div>Lệch/nghiêng: <strong className="text-white">{selectedSession.violationsBreakdown.tiltCount}</strong></div>
+                    <div>Cúi/gập: <strong className="text-white">{selectedSession.violationsBreakdown.slouchCount}</strong></div>
                   </div>
+                  {selectedSession.postureSeconds && (
+                    <>
+                      <div className="font-semibold text-slate-300 pt-1">Thời gian ở tư thế bất lợi (giây):</div>
+                      <div className="grid grid-cols-3 gap-2 text-slate-400">
+                        <div>Quá gần: <strong className="text-white">{selectedSession.postureSeconds.close}</strong></div>
+                        <div>Lệch/nghiêng: <strong className="text-white">{selectedSession.postureSeconds.tilt}</strong></div>
+                        <div>Cúi/gập: <strong className="text-white">{selectedSession.postureSeconds.slouch}</strong></div>
+                      </div>
+                    </>
+                  )}
+                  {selectedSession.screeningAdvice && (
+                    <p className="text-sky-200 pt-1">ℹ️ {selectedSession.screeningAdvice}</p>
+                  )}
                 </div>
 
                 {/* Event Logs */}

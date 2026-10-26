@@ -3,8 +3,25 @@ import type {
   NormalizedLandmark,
   PoseMetrics,
   BoundingBox,
-  AnnotatedPose,
+  SideMetrics,
 } from '../types/vision.types.ts';
+
+// MediaPipe Pose landmark indices (https://ai.google.dev/mediapipe/solutions/vision/pose_landmarker)
+export const LM = {
+  nose: 0,
+  leftEar: 7,
+  rightEar: 8,
+  leftShoulder: 11,
+  rightShoulder: 12,
+  leftHip: 23,
+  rightHip: 24,
+} as const;
+
+const MIN_SHOULDER_VISIBILITY = 0.4;
+const MIN_SIDE_VISIBILITY = 0.5;
+const MIN_EAR_VISIBILITY = 0.5;
+const MIN_SIDE_BODY_HEIGHT = 0.15; // image heights from ear to hip
+const RAD_TO_DEG = 180 / Math.PI;
 
 /**
  * Calculates the intrinsic scale-invariant neck vertical ratio.
@@ -17,45 +34,113 @@ export function calculateIntrinsicNeckRatio(
   return verticalHeadToShoulder / shoulderWidth;
 }
 
+function visible(p: NormalizedLandmark | undefined, min: number): p is NormalizedLandmark {
+  return !!p && (p.visibility === undefined || p.visibility >= min);
+}
+
+/**
+ * Angle in degrees of the segment from -> to measured from the vertical (pointing up).
+ * Positive when `to` lies on the side the student faces. Inputs are pixel-proportional.
+ */
+export function angleFromVerticalDeg(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  facing: 1 | -1
+): number {
+  return Math.atan2(facing * (toX - fromX), fromY - toY) * RAD_TO_DEG;
+}
+
+/**
+ * Sagittal angles from the body side nearest to the camera (ear, shoulder, hip).
+ * Returns undefined unless the whole chain is clearly visible.
+ */
+export function analyzeSideView(landmarks: NormalizedLandmark[], aspect: number = 1): SideMetrics | undefined {
+  const nose = landmarks[LM.nose];
+  if (!nose) return undefined;
+
+  const chains = [
+    [LM.leftEar, LM.leftShoulder, LM.leftHip],
+    [LM.rightEar, LM.rightShoulder, LM.rightHip],
+  ].map((idx) => {
+    const pts = idx.map((i) => landmarks[i]);
+    const score = Math.min(...pts.map((p) => p?.visibility ?? 1));
+    return { pts, score };
+  });
+  const best = chains[0].score >= chains[1].score ? chains[0] : chains[1];
+  if (best.score < MIN_SIDE_VISIBILITY || best.pts.some((p) => !p)) return undefined;
+
+  const [ear, shoulder, hip] = best.pts as NormalizedLandmark[];
+  // In profile the nose is always ahead of the ear, which tells which way the student faces
+  const facing: 1 | -1 = nose.x >= ear.x ? 1 : -1;
+
+  const earX = ear.x * aspect;
+  const shX = shoulder.x * aspect;
+  const hipX = hip.x * aspect;
+
+  const bodyHeight = distance2D(earX, ear.y, hipX, hip.y);
+  if (bodyHeight < MIN_SIDE_BODY_HEIGHT) return undefined; // Too small or collapsed points
+
+  return {
+    facing,
+    neckAngleDeg: angleFromVerticalDeg(shX, shoulder.y, earX, ear.y, facing),
+    trunkAngleDeg: angleFromVerticalDeg(hipX, hip.y, shX, shoulder.y, facing),
+    bodyHeight,
+  };
+}
+
 /**
  * Analyzes key geometric features from 33 MediaPipe pose landmarks.
+ * `aspect` = image width / height. Landmarks are normalized separately on each axis,
+ * so x is scaled by the aspect ratio before measuring any angle.
  * Pure math function with zero DOM/Canvas dependencies.
  */
-export function analyzeSinglePose(landmarks: NormalizedLandmark[]): PoseMetrics | null {
+export function analyzeSinglePose(landmarks: NormalizedLandmark[], aspect: number = 1): PoseMetrics | null {
   if (!landmarks || landmarks.length < 13) return null;
 
-  const nose = landmarks[0];
-  const leftShoulder = landmarks[11];
-  const rightShoulder = landmarks[12];
+  const nose = landmarks[LM.nose];
+  const leftShoulder = landmarks[LM.leftShoulder];
+  const rightShoulder = landmarks[LM.rightShoulder];
 
   if (!nose || !leftShoulder || !rightShoulder) return null;
 
-  // Visibility threshold check
-  if (
-    (leftShoulder.visibility !== undefined && leftShoulder.visibility < 0.4) ||
-    (rightShoulder.visibility !== undefined && rightShoulder.visibility < 0.4)
-  ) {
-    return null;
-  }
+  const side = landmarks.length > LM.rightHip ? analyzeSideView(landmarks, aspect) : undefined;
+  const shouldersVisible =
+    visible(leftShoulder, MIN_SHOULDER_VISIBILITY) && visible(rightShoulder, MIN_SHOULDER_VISIBILITY);
 
-  // 1. Shoulder Width
-  const shoulderWidth = distance2D(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
-  if (shoulderWidth < 0.04) return null; // Too small / noise / too far
+  // 1. Shoulder Width (pixel-proportional, in image heights)
+  const lx = leftShoulder.x * aspect;
+  const rx = rightShoulder.x * aspect;
+  const shoulderSpan = distance2D(lx, leftShoulder.y, rx, rightShoulder.y);
+  const shoulderWidth = shoulderSpan / aspect;
+
+  // A front measurement needs both shoulders; a side one needs ear-shoulder-hip
+  const frontOk = shouldersVisible && shoulderWidth >= 0.04;
+  if (!frontOk && !side) return null;
 
   // 2. Shoulder Tilt Angle
-  const shoulderAngleDeg = angleDegrees(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
-  const shoulderTiltSignedDeg = signedTiltDegrees(leftShoulder.x, leftShoulder.y, rightShoulder.x, rightShoulder.y);
+  const shoulderAngleDeg = angleDegrees(lx, leftShoulder.y, rx, rightShoulder.y);
+  const shoulderTiltSignedDeg = signedTiltDegrees(lx, leftShoulder.y, rx, rightShoulder.y);
 
-  // 3. Intrinsic Neck Vertical Ratio
+  // 3. Head side bend from the ear-to-ear line
+  const leftEar = landmarks[LM.leftEar];
+  const rightEar = landmarks[LM.rightEar];
+  const headTiltSignedDeg =
+    visible(leftEar, MIN_EAR_VISIBILITY) && visible(rightEar, MIN_EAR_VISIBILITY)
+      ? signedTiltDegrees(leftEar.x * aspect, leftEar.y, rightEar.x * aspect, rightEar.y)
+      : undefined;
+
+  // 4. Intrinsic Neck Vertical Ratio
   const midShoulderX = (leftShoulder.x + rightShoulder.x) / 2;
   const midShoulderY = (leftShoulder.y + rightShoulder.y) / 2;
   const verticalHeadToShoulder = midShoulderY - nose.y;
-  const neckVerticalRatio = calculateIntrinsicNeckRatio(verticalHeadToShoulder, shoulderWidth);
+  const neckVerticalRatio = calculateIntrinsicNeckRatio(verticalHeadToShoulder, shoulderSpan);
 
-  // 4. Bounding Box around upper body for multi-student tagging
+  // 5. Bounding Box around upper body for multi-student tagging
   const xs = [nose.x, leftShoulder.x, rightShoulder.x];
   const ys = [nose.y, leftShoulder.y, rightShoulder.y];
-  const pad = shoulderWidth * 0.45;
+  const pad = Math.max(shoulderWidth, side ? (side.bodyHeight / aspect) * 0.4 : 0) * 0.45;
 
   const box: BoundingBox = {
     minX: clamp(Math.min(...xs) - pad * 0.6, 0.01, 0.99),
@@ -68,9 +153,11 @@ export function analyzeSinglePose(landmarks: NormalizedLandmark[]): PoseMetrics 
     shoulderWidth,
     shoulderAngleDeg,
     shoulderTiltSignedDeg,
+    headTiltSignedDeg,
     neckVerticalRatio,
     centerX: midShoulderX,
     box,
+    side,
   };
 }
 

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvaluationResult, PostureMode } from '@/modules/posture/types/posture.types.ts';
 import type { CameraDevice, CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
+import type { CameraView } from '@/modules/vision/types/vision.types.ts';
 import type { CalibrationState } from '@/modules/posture/services/calibration-guide.ts';
 import { CalibrationOverlay } from './CalibrationOverlay.tsx';
 
@@ -13,6 +14,7 @@ interface VideoContainerProps {
   isLoadingAi: boolean;
   isMirrored: boolean;
   mode: PostureMode;
+  view: CameraView;
   calibration: CalibrationState;
   isCalibrated: boolean;
   evalResult: EvaluationResult;
@@ -26,6 +28,10 @@ interface VideoContainerProps {
   onStartCamera: () => void;
   onStartCalibration: () => void;
   onCancelCalibration: () => void;
+  onViewChange: (view: CameraView) => void;
+  isClassroomCalibrating: boolean;
+  onStartClassroomCalibration: () => void;
+  onDownloadMeasurements: () => void;
   onToggleMirror: () => void;
   onSwitchFacing: () => void;
   onSelectDevice: (deviceId: string) => void;
@@ -88,6 +94,7 @@ export function VideoContainer({
   isLoadingAi,
   isMirrored,
   mode,
+  view,
   calibration,
   isCalibrated,
   evalResult,
@@ -101,6 +108,10 @@ export function VideoContainer({
   onStartCamera,
   onStartCalibration,
   onCancelCalibration,
+  onViewChange,
+  isClassroomCalibrating,
+  onStartClassroomCalibration,
+  onDownloadMeasurements,
   onToggleMirror,
   onSwitchFacing,
   onSelectDevice,
@@ -149,7 +160,7 @@ export function VideoContainer({
   let bannerTitle = mode === 'personal' ? 'TƯ THẾ CHUẨN' : 'LỚP HỌC ỔN ĐỊNH';
   let bannerDesc =
     mode === 'personal'
-      ? 'Cột sống và khoảng cách mắt đang ở trạng thái tốt'
+      ? 'Tư thế đầu, vai và khoảng cách mắt đang ổn'
       : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt';
 
   const isCalibrating = calibration.phase === 'positioning' || calibration.phase === 'sampling';
@@ -177,6 +188,15 @@ export function VideoContainer({
     bannerIcon = '⚠️';
     bannerTitle = 'Phát hiện lệch tư thế...';
     bannerDesc = evalResult.reasons.join(' • ');
+  } else if (mode === 'personal' && !isCalibrated) {
+    // Without the student's own upright posture most measurements are unavailable
+    bannerClass = 'bg-slate-900/85 border-amber-500/50 text-amber-100';
+    bannerIcon = '🎯';
+    bannerTitle = 'CHƯA HIỆU CHUẨN';
+    bannerDesc =
+      view === 'side'
+        ? 'Bấm Hiệu chuẩn để đo góc cúi cổ và gập người'
+        : 'Bấm Hiệu chuẩn để đo cúi đầu và so với tư thế ngồi thẳng của em';
   }
 
   const overlayButtonClass =
@@ -298,7 +318,19 @@ export function VideoContainer({
               <li><strong>Bật camera</strong>: bấm nút giữa khung hình và cho phép dùng camera.</li>
               {mode === 'personal' && (
                 <li>
+                  <strong>Chọn vị trí camera</strong>: <em>Chính diện</em> (webcam laptop) đo khoảng cách mắt, lệch vai,
+                  nghiêng đầu. <em>Bên hông</em> (camera đặt ngang hông, cách 1–2 m) đo góc cúi cổ và gập người theo độ.
+                </li>
+              )}
+              {mode === 'personal' && (
+                <li>
                   <strong>Hiệu chuẩn</strong>: ngồi thẳng lưng 3 giây để máy ghi nhớ tư thế chuẩn của em.
+                </li>
+              )}
+              {mode === 'classroom' && (
+                <li>
+                  <strong>Ghi mốc cả lớp</strong>: nhắc các em ngồi thẳng, bấm nút và chờ 3 giây. Mỗi em được so với tư
+                  thế của chính mình.
                 </li>
               )}
               <li><strong>Lưu phiên học</strong>: cuối buổi bấm Lưu để xem lại và xuất báo cáo ở trang Lịch Sử Phiên.</li>
@@ -314,7 +346,49 @@ export function VideoContainer({
           </div>
         )}
 
+        {mode === 'personal' && (
+          <div className="flex flex-col gap-1 text-xs">
+            <span className="font-semibold text-slate-300">📐 Vị trí camera</span>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Vị trí camera">
+              {(
+                [
+                  ['front', 'Chính diện', 'Webcam trước mặt: khoảng cách mắt, lệch vai, nghiêng đầu'],
+                  ['side', 'Bên hông', 'Camera ngang hông: góc cúi cổ và gập người theo độ'],
+                ] as const
+              ).map(([value, label, caption]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={view === value}
+                  onClick={() => onViewChange(value)}
+                  disabled={isCalibrating}
+                  className={`text-left px-3 py-2 rounded-xl border transition disabled:opacity-40 ${
+                    view === value
+                      ? 'bg-indigo-600/30 border-indigo-400 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  <div className="font-semibold">{label}</div>
+                  <div className="text-[11px] opacity-75">{caption}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {mode === 'classroom' && (
+            <ControlButton
+              step={2}
+              icon="🎯"
+              variant="success"
+              label={isClassroomCalibrating ? 'Đang ghi mốc...' : 'Ghi mốc cả lớp (3s)'}
+              caption="Khi các em đang ngồi thẳng: máy ghi nhớ tư thế của từng em để so sánh"
+              onClick={onStartClassroomCalibration}
+              disabled={!isActive || isClassroomCalibrating}
+            />
+          )}
           {mode === 'personal' && (
             <ControlButton
               step={2}
@@ -331,7 +405,7 @@ export function VideoContainer({
             />
           )}
           <ControlButton
-            step={mode === 'personal' ? 3 : 2}
+            step={3}
             icon="💾"
             variant="primary"
             label="Lưu phiên học"
@@ -352,6 +426,12 @@ export function VideoContainer({
             caption="Cho khung camera rộng hết trang, các bảng số liệu chuyển xuống dưới"
             onClick={onToggleLargeView}
             active={isLargeView}
+          />
+          <ControlButton
+            icon="📊"
+            label="Tải số liệu đo (CSV)"
+            caption="Số đo thô mỗi 0,5 giây, dùng cho thí nghiệm kiểm chứng độ chính xác"
+            onClick={onDownloadMeasurements}
           />
           <ControlButton
             icon="↺"
@@ -406,13 +486,17 @@ export function VideoContainer({
             💡 Nguyên lý hoạt động ở Chế độ Lớp học (Nhiều học sinh)
           </summary>
           <p className="mt-2">
-            • Hệ thống dùng mô hình <strong>Multi-Pose Landmarker</strong> quét đồng thời tới{' '}
-            <strong>6 học sinh</strong> trong khung hình camera mà không cần hiệu chuẩn từng người.
+            • Hệ thống dùng mô hình <strong>MediaPipe Pose Landmarker</strong> quét đồng thời tới{' '}
+            <strong>6 học sinh</strong> trong khung hình camera.
           </p>
           <p>
-            • Thuật toán tính <strong>Tỷ lệ nội tại (Intrinsic Ratio)</strong>: So sánh khoảng cách thẳng đứng từ{' '}
-            <em>Mũi xuống trung điểm hai Vai</em> chia cho <em>Độ rộng Vai</em> của chính học sinh đó. Nhờ vậy học sinh
-            ngồi bàn đầu (to) hay bàn sau (nhỏ) đều đo chính xác độ gù cổ và vẹo vai.
+            • Khi bấm <strong>Ghi mốc cả lớp</strong>, máy ghi nhớ tư thế ngồi thẳng của <em>từng em</em>: độ cao mũi so
+            với vai (chia cho bề rộng vai để không phụ thuộc em ngồi gần hay xa camera) và độ nghiêng của vai, của đầu.
+            Sau đó mỗi em chỉ được so với chính mình, vì vóc người và góc nhìn của camera tới mỗi chỗ ngồi đều khác nhau.
+          </p>
+          <p>
+            • Camera chính diện không đo được góc cúi theo độ, nên chỉ số cúi đầu là chỉ số tương đối. Ứng dụng không đo
+            được độ cong (gù, vẹo) của cột sống.
           </p>
           <p>
             • Trên màn hình giáo viên, học sinh nào cúi gục hoặc lệch vai sẽ bị đóng khung đỏ kèm mã số{' '}

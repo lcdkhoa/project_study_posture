@@ -104,3 +104,87 @@ test('signed shoulder tilt is positive when the left shoulder is lower', async (
   assert.ok(signedTiltDegrees(0.6, 0.5, 0.4, 0.55) < 0);
   assert.equal(Math.round(signedTiltDegrees(0.6, 0.5, 0.4, 0.5)), 0);
 });
+
+test('angles use true pixel geometry: x is scaled by the image aspect ratio', () => {
+  // dy = 0.1, dx = 0.3 in normalized units of a 16:9 frame -> real slope 0.1 / (0.3 * 16/9)
+  const landmarks = createDummyLandmarks({
+    0: { x: 0.45, y: 0.3 },
+    11: { x: 0.6, y: 0.45, visibility: 0.95 },
+    12: { x: 0.3, y: 0.55, visibility: 0.95 },
+  });
+  const aspect = 16 / 9;
+  const result = analyzeSinglePose(landmarks, aspect);
+  assert.ok(result);
+  const expected = Math.atan2(0.1, 0.3 * aspect) * (180 / Math.PI);
+  assert.ok(Math.abs(result.shoulderAngleDeg - expected) < 1e-9);
+  // Shoulder width is still reported as a fraction of the image width
+  assert.ok(Math.abs(result.shoulderWidth - Math.hypot(0.3 * aspect, 0.1) / aspect) < 1e-9);
+});
+
+test('head side bend is measured from the ear-to-ear line', () => {
+  const landmarks = createDummyLandmarks({
+    0: { x: 0.5, y: 0.25 },
+    7: { x: 0.6, y: 0.3, visibility: 0.9 }, // left ear lower
+    8: { x: 0.4, y: 0.2, visibility: 0.9 },
+    11: { x: 0.7, y: 0.5, visibility: 0.95 },
+    12: { x: 0.3, y: 0.5, visibility: 0.95 },
+  });
+  const result = analyzeSinglePose(landmarks);
+  assert.ok(result?.headTiltSignedDeg !== undefined);
+  assert.ok(Math.abs(result.headTiltSignedDeg - Math.atan2(0.1, 0.2) * (180 / Math.PI)) < 1e-9);
+
+  const hiddenEars = createDummyLandmarks({
+    7: { visibility: 0.1 },
+    11: { x: 0.7, y: 0.5 },
+    12: { x: 0.3, y: 0.5 },
+  });
+  assert.equal(analyzeSinglePose(hiddenEars)?.headTiltSignedDeg, undefined);
+});
+
+test('side view: neck and trunk angles from the vertical, signed towards where the student faces', async () => {
+  const { analyzeSideView } = await import('../src/modules/vision/services/pose-analyzer.ts');
+  // Student faces +x (nose ahead of the ear). Hip below shoulder, shoulder slightly forward.
+  const facingRight = createDummyLandmarks({
+    0: { x: 0.58, y: 0.2 },
+    7: { x: 0.55, y: 0.22, visibility: 0.9 },
+    11: { x: 0.5, y: 0.4, visibility: 0.9 },
+    23: { x: 0.45, y: 0.8, visibility: 0.9 },
+    8: { visibility: 0.1 },
+    12: { visibility: 0.1 },
+    24: { visibility: 0.1 },
+  });
+  const side = analyzeSideView(facingRight);
+  assert.ok(side);
+  assert.equal(side.facing, 1);
+  assert.ok(Math.abs(side.neckAngleDeg - Math.atan2(0.05, 0.18) * (180 / Math.PI)) < 1e-9);
+  assert.ok(Math.abs(side.trunkAngleDeg - Math.atan2(0.05, 0.4) * (180 / Math.PI)) < 1e-9);
+
+  // Mirror image (student faces -x): same angles
+  const mirrored = facingRight.map((p) => ({ ...p, x: 1 - p.x }));
+  const sideMirrored = analyzeSideView(mirrored);
+  assert.ok(sideMirrored);
+  assert.equal(sideMirrored.facing, -1);
+  assert.ok(Math.abs(sideMirrored.neckAngleDeg - side.neckAngleDeg) < 1e-9);
+  assert.ok(Math.abs(sideMirrored.trunkAngleDeg - side.trunkAngleDeg) < 1e-9);
+});
+
+test('side view: a profile is measurable even when the far shoulder is hidden', () => {
+  const profile = createDummyLandmarks({
+    0: { x: 0.58, y: 0.2 },
+    7: { x: 0.55, y: 0.22, visibility: 0.9 },
+    11: { x: 0.5, y: 0.4, visibility: 0.9 },
+    12: { x: 0.5, y: 0.41, visibility: 0.2 },
+    23: { x: 0.45, y: 0.8, visibility: 0.9 },
+  });
+  const result = analyzeSinglePose(profile);
+  assert.ok(result?.side);
+
+  // Hip not visible: no side metrics
+  const noHip = createDummyLandmarks({
+    7: { x: 0.55, y: 0.22 },
+    11: { x: 0.5, y: 0.4 },
+    23: { visibility: 0.1 },
+    24: { visibility: 0.1 },
+  });
+  assert.equal(analyzeSinglePose(noHip)?.side, undefined);
+});

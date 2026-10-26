@@ -6,11 +6,11 @@ import {
   stepCalibration,
   checkFraming,
   finishCalibration,
+  advisoryFromBaseline,
   type CalibrationState,
   type CalibrationEvent,
 } from '../src/modules/posture/services/calibration-guide.ts';
-import { evaluatePersonalPosture } from '../src/modules/posture/services/posture-evaluator-core.ts';
-import type { PoseMetrics } from '../src/modules/vision/types/vision.types.ts';
+import type { PoseMetrics, SideMetrics } from '../src/modules/vision/types/vision.types.ts';
 
 const DT = 1 / 30;
 
@@ -26,15 +26,20 @@ function metrics(overrides: Partial<PoseMetrics> = {}): PoseMetrics {
   };
 }
 
+function sideMetrics(side: Partial<SideMetrics> = {}): PoseMetrics {
+  return metrics({ shoulderWidth: 0.05, side: { facing: 1, neckAngleDeg: 15, trunkAngleDeg: 5, bodyHeight: 0.6, ...side } });
+}
+
 function run(
   state: CalibrationState,
   seconds: number,
-  m: PoseMetrics | undefined | ((i: number) => PoseMetrics | undefined)
+  m: PoseMetrics | undefined | ((i: number) => PoseMetrics | undefined),
+  eyeDistanceCm?: number
 ) {
   const events: CalibrationEvent[] = [];
   const frames = Math.round(seconds / DT);
   for (let i = 0; i < frames; i++) {
-    const r = stepCalibration(state, typeof m === 'function' ? m(i) : m, DT);
+    const r = stepCalibration(state, typeof m === 'function' ? m(i) : m, DT, CFG, eyeDistanceCm);
     state = r.state;
     events.push(...r.events);
   }
@@ -108,32 +113,55 @@ test('leaving the frame during the countdown goes back to positioning', () => {
   assert.equal(r.state.issue, 'no-person');
 });
 
-test('a slouched or tilted calibration is rejected with the matching voice clip', () => {
-  const samples = (neck: number, tilt: number) =>
-    Array.from({ length: 60 }, () => ({ shoulderWidth: 0.35, neckVerticalRatio: neck, tiltSignedDeg: tilt }));
-  assert.equal(finishCalibration(samples(0.3, 0)).failure, 'slouching');
-  assert.equal(finishCalibration(samples(0.6, 12)).failure, 'tilted');
-  assert.equal(finishCalibration(samples(0.6, 0).slice(0, 5)).failure, 'too-few-samples');
-  assert.ok(finishCalibration(samples(0.6, -4)).baseline);
+test('calibration never rejects a posture; persistent shoulder asymmetry gives screening advice', () => {
+  const samples = (tilt: number) =>
+    Array.from({ length: 60 }, () => ({ shoulderWidth: 0.35, neckVerticalRatio: 0.3, tiltSignedDeg: tilt }));
+  assert.equal(finishCalibration(samples(0).slice(0, 5)).failure, 'too-few-samples');
 
-  let { state } = startCalibrationState();
-  ({ state } = run(state, 5, metrics({ neckVerticalRatio: 0.3 })));
-  const r = run(state, 3.2, metrics({ neckVerticalRatio: 0.3 }));
-  assert.equal(r.state.failure, 'slouching');
-  assert.ok(r.events.some((e) => e.type === 'voice' && e.clip === 'slouch'));
+  const level = finishCalibration(samples(-4));
+  assert.ok(level.baseline);
+  assert.equal(level.advisory, undefined);
+
+  const uneven = finishCalibration(samples(12));
+  assert.ok(uneven.baseline, "an uneven posture is still recorded as the student's own baseline");
+  assert.equal(uneven.advisory?.shoulderAsymmetryDeg, 12);
+  assert.equal(advisoryFromBaseline(uneven.baseline!, 8)?.shoulderAsymmetryDeg, 12);
+  assert.equal(advisoryFromBaseline(level.baseline!, 8), undefined);
 });
 
-test('tilt offset from calibration cancels a camera that is not level', () => {
-  const pose = [{ landmarks: [], metrics: metrics({ shoulderAngleDeg: 10, shoulderTiltSignedDeg: 10 }) }];
-  const thresholds = { maxShoulderAngle: 8, maxProximityRatio: 125, minNeckRatio: 78 };
-  const base = { calibrated: true, shoulderWidth: 0.35, neckVerticalRatio: 0.6 };
+test('front calibration records the iris distance with the baseline', () => {
+  let { state } = startCalibrationState('front');
+  ({ state } = run(state, 5, metrics(), 62));
+  const r = run(state, 3.2, metrics(), 62);
+  const completed = r.events.find((e) => e.type === 'completed');
+  assert.ok(completed && completed.type === 'completed');
+  assert.equal(completed.baseline.view, 'front');
+  assert.equal(completed.baseline.eyeDistanceCm, 62);
+});
 
-  const uncalibrated = evaluatePersonalPosture(pose, DT, 0, { ...base, tiltOffsetDeg: 0 }, thresholds, 3);
-  assert.equal(uncalibrated.telemetry?.isTilted, true);
+test('side calibration: framing needs ear, shoulder and hip, baseline stores the angles', () => {
+  assert.equal(checkFraming(metrics(), 'side'), 'no-person');
+  assert.equal(checkFraming(sideMetrics({ bodyHeight: 0.2 }), 'side'), 'too-far');
+  assert.equal(checkFraming(sideMetrics({ bodyHeight: 1.2 }), 'side'), 'too-close');
+  assert.equal(checkFraming(sideMetrics(), 'side'), undefined);
 
-  const calibrated = evaluatePersonalPosture(pose, DT, 0, { ...base, tiltOffsetDeg: 6 }, thresholds, 3);
-  assert.equal(calibrated.telemetry?.isTilted, false);
-  assert.equal(calibrated.telemetry?.shoulderAngleDeg, 4);
+  let { state } = startCalibrationState('side');
+  ({ state } = run(state, 5, sideMetrics()));
+  assert.equal(state.phase, 'sampling');
+  const r = run(state, 3.2, sideMetrics());
+  const completed = r.events.find((e) => e.type === 'completed');
+  assert.ok(completed && completed.type === 'completed');
+  assert.equal(completed.baseline.view, 'side');
+  assert.ok(Math.abs((completed.baseline.neckAngleDeg ?? 0) - 15) < 1e-9);
+  assert.ok(Math.abs((completed.baseline.trunkAngleDeg ?? 0) - 5) < 1e-9);
+});
+
+test('side calibration restarts when the neck angle moves', () => {
+  let { state } = startCalibrationState('side');
+  ({ state } = run(state, 5, sideMetrics()));
+  const moved = run(state, 1.2, (i) => sideMetrics({ neckAngleDeg: i < 30 ? 15 : 30 }));
+  assert.ok(moved.events.some((e) => e.type === 'restarted'));
+  assert.equal(moved.state.restarts, 1);
 });
 
 test('each framing problem gets its own voice line, a changed problem is announced sooner', () => {

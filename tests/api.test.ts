@@ -130,7 +130,14 @@ test('API /api/settings stores a complete calibration baseline and can clear it'
       body: JSON.stringify(body),
     }));
 
-  const baseline = { shoulderWidth: 0.33, neckVerticalRatio: 0.58, tiltOffsetDeg: -2.5, calibratedAt: '2026-10-26T08:00:00.000Z' };
+  const baseline = {
+    view: 'front',
+    shoulderWidth: 0.33,
+    neckVerticalRatio: 0.58,
+    tiltOffsetDeg: -2.5,
+    eyeDistanceCm: 58,
+    calibratedAt: '2026-10-26T08:00:00.000Z',
+  };
   let data = await (await put({ personalBaseline: baseline })).json();
   assert.deepEqual(data.personalBaseline, baseline);
 
@@ -138,6 +145,29 @@ test('API /api/settings stores a complete calibration baseline and can clear it'
   data = await (await put({ personalBaseline: { shoulderWidth: 0.5 } })).json();
   assert.deepEqual(data.personalBaseline, baseline);
 
+  // A side baseline without its angles is useless and is ignored
+  data = await (await put({ personalBaseline: { ...baseline, view: 'side' } })).json();
+  assert.deepEqual(data.personalBaseline, baseline);
+  const side = { ...baseline, view: 'side', neckAngleDeg: 14, trunkAngleDeg: 3 };
+  data = await (await put({ personalBaseline: side })).json();
+  assert.deepEqual(data.personalBaseline, side);
+
   data = await (await put({ personalBaseline: null })).json();
   assert.equal(data.personalBaseline, null);
+});
+
+test('API /api/settings validates the camera view, focal length and new thresholds', async () => {
+  const put = (body: unknown) =>
+    putSettings(new Request('http://localhost:3000/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+  let data = await (await put({ cameraView: 'side', cameraFocalRatio: 0.9, thresholds: { maxNeckFlexionDeg: 99 } })).json();
+  assert.equal(data.cameraView, 'side');
+  assert.equal(data.cameraFocalRatio, 0.9);
+  assert.equal(data.thresholds.maxNeckFlexionDeg, 60);
+  data = await (await put({ cameraView: 'top', cameraFocalRatio: null })).json();
+  assert.equal(data.cameraView, 'side');
+  assert.equal(data.cameraFocalRatio, null);
 });

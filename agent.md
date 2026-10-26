@@ -11,7 +11,11 @@
 
 Dự án này là hệ thống Fullstack theo dõi tư thế học tập của học sinh trong thời gian thực, hỗ trợ 2 chế độ:
 1. **Cá nhân (1 Học sinh):** Góc học tập tại nhà hoặc bàn riêng. Có bước hiệu chuẩn tư thế chuẩn 3 giây (`baseline`).
-2. **Lớp học (Đa Học sinh, tối đa 6 HS):** Giám sát đồng thời nhiều học sinh qua một camera góc rộng. Dùng thuật toán tỷ lệ nội tại (Intrinsic Ratio) để đo chính xác cả học sinh ngồi bàn đầu (hình lớn) lẫn bàn cuối (hình nhỏ).
+2. **Lớp học (Đa Học sinh, tối đa 6 HS):** Giám sát đồng thời nhiều học sinh qua một camera góc rộng. Giáo viên bấm "Ghi mốc cả lớp" khi các em ngồi thẳng; mỗi em được so với tư thế của chính mình (không dùng hằng số tỷ lệ cơ thể chung).
+
+Chế độ Cá nhân có 2 vị trí camera: **chính diện** (khoảng cách mắt theo cm, lệch vai, nghiêng đầu, cúi đầu tương đối) và **bên hông** (góc cúi cổ, gập thân theo độ, theo thang RULA).
+
+> **Quy tắc khoa học:** mọi ngưỡng phải ghi nguồn trong `modules/posture/services/posture-science.ts` (`THRESHOLD_SOURCES`), phân biệt `standard` (chuẩn đã công bố) và `engineering` (nhóm tự chọn, cần thực nghiệm). Không được thêm con số "chuẩn" không có nguồn. Danh sách nguồn: `docs/references/nguon-khoa-hoc.html`. Ứng dụng không chẩn đoán gù/vẹo cột sống.
 
 ### 4 Nguyên tắc cốt lõi bất khả xâm phạm (Golden Rules):
 1. **Bảo mật & Độ trễ tối thiểu (Edge-first Vision):** Mô hình AI thị giác máy tính (`@mediapipe/tasks-vision`) **BẮT BUỘC CHẠY PHÍA CLIENT (Trình duyệt)** bằng GPU/WASM. Tuyệt đối không gửi luồng video liên tục về máy chủ backend. Máy chủ backend chỉ nhận các sự kiện vi phạm, nhật ký và số liệu tóm tắt phiên học.
@@ -75,7 +79,7 @@ project_study_posture/
 │   ├── components/                               # Giao diện người dùng (Tailwind CSS)
 │   │   ├── layout/Header.tsx                     # Header chuyển chế độ, trạng thái AI, bật/tắt âm
 │   │   ├── live/VideoContainer.tsx               # Khung hiển thị Video + Canvas + Cảnh báo
-│   │   ├── personal/PersonalTelemetryPanel.tsx   # 3 thanh đo: Lệch vai, Khoảng cách, Cúi gù
+│   │   ├── personal/PersonalTelemetryPanel.tsx   # Số đo theo vị trí camera (chính diện / bên hông)
 │   │   ├── classroom/ClassroomMonitorGrid.tsx    # Danh sách thẻ học sinh (HS #1, HS #2...)
 │   │   ├── controls/SensitivitySliders.tsx       # Tinh chỉnh ngưỡng phát hiện
 │   │   └── analytics/SessionStatsPanel.tsx       # Số liệu tổng hợp & Hộp nhật ký thời gian thực
@@ -99,29 +103,24 @@ Khi sửa đổi hoặc bổ sung logic trong `pose-analyzer.ts`, các Agent k�
 - Hông trái: `landmarks[23]`, Hông phải: `landmarks[24]`
 
 ### 3.2. Công thức toán
-1. **Độ rộng vai (Shoulder Width):**
-   ```typescript
-   const shoulderWidth = Math.hypot(leftShoulder.x - rightShoulder.x, leftShoulder.y - rightShoulder.y);
-   ```
-   *Nếu `shoulderWidth < 0.04`, loại bỏ đối tượng (nhiễu hoặc ở quá xa camera).*
+Tọa độ MediaPipe được chuẩn hóa riêng theo từng trục (x theo bề rộng, y theo chiều cao ảnh), nên **mọi góc phải tính sau khi nhân x với tỉ lệ khung hình** (`aspect = width / height`). Nếu không, góc trên ảnh 16:9 bị sai lệch.
 
-2. **Góc lệch vai (Shoulder Tilt Angle - Cảnh báo Vẹo Cột Sống):**
-   ```typescript
-   const dy = Math.abs(leftShoulder.y - rightShoulder.y);
-   const dx = Math.abs(leftShoulder.x - rightShoulder.x);
-   const shoulderAngleDeg = Math.atan2(dy, dx) * (180 / Math.PI);
-   ```
+1. **Độ rộng vai (Shoulder Width):** khoảng cách hai vai theo tọa độ đã nhân aspect, báo cáo theo phần bề rộng ảnh. Nếu `shoulderWidth < 0.04` và không thấy được chuỗi tai–vai–hông, loại bỏ đối tượng.
 
-3. **Tỷ lệ nội tại Cổ - Vai (Intrinsic Neck Vertical Ratio - Cảnh báo Gù Cổ/Cúi Gục):**
+2. **Lệch vai / nghiêng đầu (chính diện):** góc của đường nối hai vai / hai tai so với phương ngang (`signedTiltDegrees`), trừ đi góc đo lúc hiệu chuẩn để bù camera đặt không thẳng.
+
+3. **Độ cao đầu (chính diện, chỉ số tương đối):**
    ```typescript
-   const midShoulderY = (leftShoulder.y + rightShoulder.y) / 2;
-   const verticalHeadToShoulder = midShoulderY - nose.y;
-   const neckVerticalRatio = verticalHeadToShoulder / shoulderWidth;
+   const neckVerticalRatio = (midShoulderY - nose.y) / shoulderSpan;
+   const headHeightPct = neckVerticalRatio / baseline.neckVerticalRatio * 100;
    ```
-   - Chế độ Cá nhân: So với `baseline.neckVerticalRatio` đã hiệu chuẩn:
-     $$\text{neckPct} = \frac{\text{neckVerticalRatio}}{\text{baseline.neckVerticalRatio}} \times 100\%$$
-   - Chế độ Lớp học: So với hằng số tỷ lệ ngồi thẳng chuẩn $0.54$:
-     $$\text{neckPct} = \frac{\text{neckVerticalRatio}}{0.54} \times 100\%$$
+   Camera chính diện không có chiều sâu nên không đổi được sang độ cúi; ngưỡng là `engineering`.
+
+4. **Góc cúi cổ / gập thân (bên hông):** góc của đường vai→tai và hông→vai so với phương thẳng đứng (`analyzeSideView`), tính độ thay đổi so với lúc hiệu chuẩn. Cổ chấm theo thang RULA (0–10° = 1, 10–20° = 2, > 20° = 3, ngửa = 4).
+
+5. **Khoảng cách mắt (chính diện):** `distance = focalPx × 11,7 mm / irisPx` (MediaPipe Face Landmarker, mống mắt). Tiêu cự lưu theo tỉ lệ bề rộng ảnh, hiệu chỉnh một lần bằng thước. Khi không thấy mống mắt: `d = d0 × w0 / w` (mô hình camera lỗ kim).
+
+6. **Lọc nhiễu:** trung bình động hàm mũ theo hằng số thời gian (`metric-smoother.ts`) và vùng trễ (hysteresis) quanh mỗi ngưỡng.
 
 4. **Sắp xếp vị trí học sinh từ Trái sang Phải trên màn hình (Classroom Sorting):**
    Khi camera ở chế độ Lật gương (`isMirrored === true`), tọa độ hiển thị trục X bị đảo:

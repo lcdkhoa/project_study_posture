@@ -3,17 +3,21 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import type { SessionStats, LogEntry } from '../types/analytics.types.ts';
 import type { SessionRecord } from '../../storage/types/storage.types.ts';
-import type { PostureMode, AlertEvent } from '../../posture/types/posture.types.ts';
+import type { PostureMode, AlertEvent, ViolationKind } from '../../posture/types/posture.types.ts';
+import type { CameraView } from '../../vision/types/vision.types.ts';
+
+const EMPTY_STATS: SessionStats = {
+  totalSeconds: 0,
+  badSeconds: 0,
+  alertCount: 0,
+  closeCount: 0,
+  tiltCount: 0,
+  slouchCount: 0,
+  postureSeconds: { close: 0, tilt: 0, slouch: 0 },
+};
 
 export function useSessionTelemetry() {
-  const [stats, setStats] = useState<SessionStats>({
-    totalSeconds: 0,
-    badSeconds: 0,
-    alertCount: 0,
-    closeCount: 0,
-    tiltCount: 0,
-    slouchCount: 0,
-  });
+  const [stats, setStats] = useState<SessionStats>(EMPTY_STATS);
 
   // Starts empty: a timestamp rendered on the server would not match the client (hydration error)
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -35,12 +39,15 @@ export function useSessionTelemetry() {
     addLog('Hệ thống AI Posture Guard sẵn sàng.', 'info');
   }, [addLog]);
 
-  const updateTick = useCallback((dt: number, isBad: boolean, newAlerts: AlertEvent[] = []) => {
+  const updateTick = useCallback((dt: number, isBad: boolean, newAlerts: AlertEvent[] = [], kindsPresent: ViolationKind[] = []) => {
     setStats((prev) => {
+      const postureSeconds = { ...prev.postureSeconds };
+      for (const kind of kindsPresent) postureSeconds[kind] += dt;
       const next: SessionStats = {
         ...prev,
         totalSeconds: prev.totalSeconds + dt,
         badSeconds: isBad ? prev.badSeconds + dt : prev.badSeconds,
+        postureSeconds,
       };
 
       // One alert per violation episode (rising edge), never per frame
@@ -56,14 +63,7 @@ export function useSessionTelemetry() {
   }, []);
 
   const resetStats = useCallback(() => {
-    setStats({
-      totalSeconds: 0,
-      badSeconds: 0,
-      alertCount: 0,
-      closeCount: 0,
-      tiltCount: 0,
-      slouchCount: 0,
-    });
+    setStats(EMPTY_STATS);
     startTimeRef.current = new Date().toISOString();
     addLog('Đã đặt lại thống kê phiên học.', 'info');
   }, [addLog]);
@@ -81,7 +81,11 @@ export function useSessionTelemetry() {
   }, [stats.totalSeconds]);
 
   const buildSessionRecord = useCallback(
-    (mode: PostureMode, title?: string): Omit<SessionRecord, 'id'> => {
+    (
+      mode: PostureMode,
+      extras: { title?: string; cameraView?: CameraView; screeningAdvice?: string } = {}
+    ): Omit<SessionRecord, 'id'> => {
+      const { title, cameraView, screeningAdvice } = extras;
       const now = new Date().toISOString();
       const goodSeconds = Math.max(0, stats.totalSeconds - stats.badSeconds);
 
@@ -99,6 +103,13 @@ export function useSessionTelemetry() {
           tiltCount: stats.tiltCount,
           slouchCount: stats.slouchCount,
         },
+        cameraView,
+        postureSeconds: {
+          close: Math.round(stats.postureSeconds.close),
+          tilt: Math.round(stats.postureSeconds.tilt),
+          slouch: Math.round(stats.postureSeconds.slouch),
+        },
+        screeningAdvice,
         logs: logs.map((l) => ({
           timestamp: l.timestamp,
           message: l.message,

@@ -240,7 +240,19 @@
   </ul>
   <p>α khác nhau ở mỗi người và <strong>không đo được từ ảnh chính diện</strong>, nên không thể đổi tỉ lệ % sang độ một cách đáng tin. Đây là suy luận hình học của nhóm, chưa kiểm chứng bằng thực nghiệm. Nó giải thích vì sao các phương pháp đo CVA trong y văn đều dùng <strong>ảnh chụp nghiêng</strong>.</p>
 
-  <h2>9. Đề xuất chỉnh sửa</h2>
+  <h2>9. Đã triển khai trong code (26/10/2026)</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Số đo</th><th>Camera</th><th>Công thức</th><th>Ngưỡng mặc định</th></tr>
+    <tr><td>Cúi cổ</td><td>Bên hông</td><td>Góc đường vai→tai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn (ý tưởng của CVA). Chấm điểm theo thang cổ của RULA.</td><td><span class="tag t-ok">RULA</span> cúi thêm &gt; 20°</td></tr>
+    <tr><td>Gập thân</td><td>Bên hông</td><td>Góc đường hông→vai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-ok">RULA/REBA</span> &gt; 20°</td></tr>
+    <tr><td>Khoảng cách mắt</td><td>Chính diện</td><td><code>d = f × 11,7 mm / đường kính mống mắt (px)</code>. Tiêu cự f hiệu chỉnh một lần bằng thước. Khi không thấy mắt: <code>d = d0 × w0 / w</code> (camera lỗ kim).</td><td><span class="tag t-ok">OSHA</span> ≥ 50 cm</td></tr>
+    <tr><td>Lệch vai, nghiêng đầu</td><td>Chính diện</td><td>Góc đường nối hai vai / hai tai so với phương ngang, tính trên tọa độ đã nhân tỉ lệ khung hình (bản cũ bỏ sót bước này nên góc bị sai trên ảnh 16:9), trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-warn">Kỹ thuật</span> 8° / 10°</td></tr>
+    <tr><td>Cúi đầu (tương đối)</td><td>Chính diện</td><td>Độ cao mũi trên vai so với lúc hiệu chuẩn (%).</td><td><span class="tag t-warn">Kỹ thuật</span> &lt; 85%</td></tr>
+    <tr><td>Lớp học</td><td>Chính diện</td><td>Bỏ hằng số 0,54. Mỗi học sinh được so với mốc tư thế của chính mình, ghi lúc giáo viên bấm "Ghi mốc cả lớp".</td><td>như trên</td></tr>
+  </table></div>
+  <p>Các bổ sung khác: lọc nhiễu bằng trung bình động hàm mũ và vùng trễ quanh ngưỡng; thống kê thời gian ở từng tư thế bất lợi; xuất số liệu thô ra CSV để làm thí nghiệm kiểm chứng; lời khuyên đi khám sàng lọc khi vai vẫn lệch lúc ngồi thẳng (ứng dụng không chẩn đoán bệnh). Nguồn của mọi ngưỡng được ghi trong <code>src/modules/posture/services/posture-science.ts</code>.</p>
+
+  <h2>10. Đề xuất chỉnh sửa (bản gốc)</h2>
   <h3>A. Đo lường (quan trọng nhất)</h3>
   <ol>
     <li><strong>Thêm chế độ camera đặt nghiêng (bên hông).</strong> Dùng các điểm tai (7/8), vai (11/12) và hông (23/24) ở phía gần camera, chọn theo độ hiển thị (visibility).
