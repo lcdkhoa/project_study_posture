@@ -8,6 +8,10 @@ export interface SystemSettings {
   soundAlertEnabled: boolean;    // Bật/tắt âm thanh cảnh báo
   speechAlertEnabled: boolean;   // Bật/tắt giọng đọc tiếng Việt
   mirrorCamera: boolean;         // Trạng thái lật gương camera
+  alertVolume: number;           // Âm lượng cảnh báo (0 - 1)
+  cameraFacing: 'user' | 'environment'; // Camera trước / sau
+  cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
+  largeView: boolean;            // Bố cục khung camera lớn
 }
 
 export interface SessionRecord {

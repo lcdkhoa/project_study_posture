@@ -13,6 +13,7 @@ import { usePoseLandmarker } from '@/modules/vision/hooks/use-pose-landmarker.ts
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
+import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
 
 export default function LiveMonitoringPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -166,14 +167,11 @@ export default function LiveMonitoringPage() {
 
           // 4. Update session telemetry
           if (detectedPoses.length > 0) {
-            const hasConfirmed = evalRes.isConfirmedViolation;
-            const reasons = evalRes.reasons;
-            updateTick(dt, evalRes.hasViolation, {
-              alertTriggered: hasConfirmed,
-              close: reasons.some((r) => r.includes('gần')),
-              tilt: reasons.some((r) => r.includes('vai')),
-              slouch: reasons.some((r) => r.includes('cổ') || r.includes('gù')),
-            });
+            updateTick(dt, evalRes.hasViolation, evalRes.newAlerts);
+            for (const alert of evalRes.newAlerts) {
+              const what = alert.kinds.map((k) => VIOLATION_LABELS[k]).join(', ');
+              addLog(alert.studentId ? `${alert.studentId}: ${what}` : `Cảnh báo: ${what}`, 'alert');
+            }
           }
         }
       }

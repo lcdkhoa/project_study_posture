@@ -14,6 +14,14 @@ export interface PostureThresholds {
   minNeckRatio: number;        // %, default 78
 }
 
+export type ViolationKind = 'close' | 'tilt' | 'slouch';
+
+/** A violation that just crossed the delay threshold this frame (rising edge). */
+export interface AlertEvent {
+  studentId?: string;
+  kinds: ViolationKind[];
+}
+
 export interface EvaluationResult {
   annotatedPoses: AnnotatedPose[];
   hasViolation: boolean;
@@ -21,6 +29,8 @@ export interface EvaluationResult {
   violationDuration: number;
   reasons: string[];
   violatingStudents: string[];
+  violationKinds: ViolationKind[];   // Kinds currently present (confirmed or not)
+  newAlerts: AlertEvent[];           // Empty except on the frame an alert fires
   telemetry?: {
     shoulderAngleDeg: number;
     proximityPct: number;

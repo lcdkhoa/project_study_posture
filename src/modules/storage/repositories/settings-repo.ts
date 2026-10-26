@@ -1,4 +1,5 @@
 import { JsonFileAdapter } from '../adapters/json-file-adapter.ts';
+import { resolveDataPath } from '../data-dir.ts';
 import type { SystemSettings } from '../types/storage.types.ts';
 
 export const DEFAULT_SETTINGS: SystemSettings = {
@@ -11,17 +12,74 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   soundAlertEnabled: true,
   speechAlertEnabled: true,
   mirrorCamera: true,
+  alertVolume: 0.8,
+  cameraFacing: 'user',
+  largeView: false,
 };
 
-export class SettingsRepository {
-  private filePath: string;
+function clampNumber(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return Math.min(max, Math.max(min, value));
+}
 
-  constructor(filePath: string = 'data/settings.json') {
-    this.filePath = filePath;
+/**
+ * Keeps only known keys with valid types, so a malformed request body
+ * cannot corrupt settings.json.
+ */
+export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
+  if (!input || typeof input !== 'object') return {};
+  const raw = input as Record<string, unknown>;
+  const patch: Partial<SystemSettings> = {};
+
+  if (raw.thresholds && typeof raw.thresholds === 'object') {
+    const t = raw.thresholds as Record<string, unknown>;
+    const thresholds: Partial<SystemSettings['thresholds']> = {};
+    const angle = clampNumber(t.maxShoulderAngle, 1, 45);
+    const proximity = clampNumber(t.maxProximityRatio, 100, 300);
+    const neck = clampNumber(t.minNeckRatio, 10, 100);
+    if (angle !== undefined) thresholds.maxShoulderAngle = angle;
+    if (proximity !== undefined) thresholds.maxProximityRatio = proximity;
+    if (neck !== undefined) thresholds.minNeckRatio = neck;
+    patch.thresholds = thresholds as SystemSettings['thresholds'];
+  }
+
+  const delay = clampNumber(raw.detectionDelaySeconds, 1, 30);
+  if (delay !== undefined) patch.detectionDelaySeconds = delay;
+  const volume = clampNumber(raw.alertVolume, 0, 1);
+  if (volume !== undefined) patch.alertVolume = volume;
+
+  for (const key of ['soundAlertEnabled', 'speechAlertEnabled', 'mirrorCamera', 'largeView'] as const) {
+    if (typeof raw[key] === 'boolean') patch[key] = raw[key] as boolean;
+  }
+  if (raw.cameraFacing === 'user' || raw.cameraFacing === 'environment') {
+    patch.cameraFacing = raw.cameraFacing;
+  }
+  if (typeof raw.cameraDeviceId === 'string' && raw.cameraDeviceId.length <= 256) {
+    patch.cameraDeviceId = raw.cameraDeviceId;
+  }
+
+  return patch;
+}
+
+export class SettingsRepository {
+  private customPath?: string;
+
+  constructor(filePath?: string) {
+    this.customPath = filePath;
+  }
+
+  private get filePath(): string {
+    return this.customPath ?? resolveDataPath('settings.json');
   }
 
   async getSettings(): Promise<SystemSettings> {
-    return await JsonFileAdapter.readJson<SystemSettings>(this.filePath, DEFAULT_SETTINGS);
+    const stored = await JsonFileAdapter.readJson<Partial<SystemSettings>>(this.filePath, DEFAULT_SETTINGS);
+    // Fill in keys added in newer versions
+    return {
+      ...DEFAULT_SETTINGS,
+      ...stored,
+      thresholds: { ...DEFAULT_SETTINGS.thresholds, ...(stored.thresholds || {}) },
+    };
   }
 
   async updateSettings(partial: Partial<SystemSettings>): Promise<SystemSettings> {

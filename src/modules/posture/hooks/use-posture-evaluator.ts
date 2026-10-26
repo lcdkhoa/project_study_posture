@@ -12,8 +12,11 @@ import { CalibrationManager } from '../services/calibration-manager.ts';
 import {
   evaluatePersonalPosture,
   evaluateClassroomPosture,
+  pickPrimaryPose,
+  EMPTY_EVALUATION,
 } from '../services/posture-evaluator-core.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
+import { pickAlertClip } from '../services/alert-phrases.ts';
 
 export function usePostureEvaluator(initialOptions?: {
   defaultMode?: PostureMode;
@@ -44,14 +47,7 @@ export function usePostureEvaluator(initialOptions?: {
   const badDurationRef = useRef<number>(0);
   const studentTimersRef = useRef<Record<string, number>>({});
 
-  const [lastResult, setLastResult] = useState<EvaluationResult>({
-    annotatedPoses: [],
-    hasViolation: false,
-    isConfirmedViolation: false,
-    violationDuration: 0,
-    reasons: [],
-    violatingStudents: [],
-  });
+  const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
 
   // Calibration action
   const startCalibration = useCallback(() => {
@@ -84,19 +80,13 @@ export function usePostureEvaluator(initialOptions?: {
       options: { soundEnabled: boolean; speechEnabled: boolean }
     ): EvaluationResult => {
       // If currently calibrating in personal mode, collect samples
-      if (isCalibrating && detectedPoses.length > 0) {
-        calibManagerRef.current.addSample(detectedPoses[0].metrics);
+      const primary = pickPrimaryPose(detectedPoses);
+      if (isCalibrating && primary) {
+        // Sample the same person the evaluator will track: the closest one
+        calibManagerRef.current.addSample(primary.metrics);
         const calibResult: EvaluationResult = {
-          annotatedPoses: detectedPoses.map((p) => ({
-            ...p,
-            isViolating: false,
-            label: 'Đang hiệu chuẩn...',
-          })),
-          hasViolation: false,
-          isConfirmedViolation: false,
-          violationDuration: 0,
-          reasons: [],
-          violatingStudents: [],
+          ...EMPTY_EVALUATION,
+          annotatedPoses: [{ ...primary, isViolating: false, label: 'Đang hiệu chuẩn...' }],
         };
         setLastResult(calibResult);
         return calibResult;
@@ -116,10 +106,11 @@ export function usePostureEvaluator(initialOptions?: {
         badDurationRef.current = res.violationDuration;
 
         if (res.isConfirmedViolation) {
-          const spoken = res.reasons.length > 0 ? res.reasons[0] : 'Vui lòng ngồi thẳng lưng lên';
-          defaultAlertSynthesizer.triggerFeedback(spoken, {
+          const { clip, text } = pickAlertClip('personal', res.violationKinds);
+          defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
+            clip,
           });
         }
       } else {
@@ -132,11 +123,13 @@ export function usePostureEvaluator(initialOptions?: {
           isMirrored
         );
 
-        if (res.isConfirmedViolation && res.violatingStudents.length > 0) {
-          const firstStudent = res.violatingStudents[0].split('(')[0].trim();
-          defaultAlertSynthesizer.triggerFeedback(`Chú ý tư thế ngồi của ${firstStudent}`, {
+        const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
+        if (res.isConfirmedViolation && firstViolator) {
+          const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId);
+          defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
+            clip,
           });
         }
       }
@@ -150,14 +143,7 @@ export function usePostureEvaluator(initialOptions?: {
   const resetEvaluator = useCallback(() => {
     badDurationRef.current = 0;
     studentTimersRef.current = {};
-    setLastResult({
-      annotatedPoses: [],
-      hasViolation: false,
-      isConfirmedViolation: false,
-      violationDuration: 0,
-      reasons: [],
-      violatingStudents: [],
-    });
+    setLastResult(EMPTY_EVALUATION);
   }, []);
 
   return {
