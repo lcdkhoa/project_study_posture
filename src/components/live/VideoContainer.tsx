@@ -31,14 +31,12 @@ interface VideoContainerProps {
   onViewChange: (view: CameraView) => void;
   isClassroomCalibrating: boolean;
   onStartClassroomCalibration: () => void;
-  onDownloadMeasurements: () => void;
   onToggleMirror: () => void;
   onSwitchFacing: () => void;
   onSelectDevice: (deviceId: string) => void;
   onToggleLargeView: () => void;
   onResetStats: () => void;
   onDelayChange: (delay: number) => void;
-  onSaveSession: () => void;
 }
 
 interface ControlButtonProps {
@@ -111,14 +109,12 @@ export function VideoContainer({
   onViewChange,
   isClassroomCalibrating,
   onStartClassroomCalibration,
-  onDownloadMeasurements,
   onToggleMirror,
   onSwitchFacing,
   onSelectDevice,
   onToggleLargeView,
   onResetStats,
   onDelayChange,
-  onSaveSession,
 }: VideoContainerProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -405,15 +401,6 @@ export function VideoContainer({
             />
           )}
           <ControlButton
-            step={3}
-            icon="💾"
-            variant="primary"
-            label="Lưu phiên học"
-            caption="Lưu thời gian, % ngồi đúng và số lần cảnh báo để xem ở trang Lịch Sử"
-            onClick={onSaveSession}
-            disabled={!isActive}
-          />
-          <ControlButton
             icon="🪞"
             label="Lật gương"
             caption="Đảo hình trái–phải cho giống soi gương. Nên tắt khi dùng camera sau"
@@ -426,12 +413,6 @@ export function VideoContainer({
             caption="Cho khung camera rộng hết trang, các bảng số liệu chuyển xuống dưới"
             onClick={onToggleLargeView}
             active={isLargeView}
-          />
-          <ControlButton
-            icon="📊"
-            label="Tải số liệu đo (CSV)"
-            caption="Số đo thô mỗi 0,5 giây, dùng cho thí nghiệm kiểm chứng độ chính xác"
-            onClick={onDownloadMeasurements}
           />
           <ControlButton
             icon="↺"

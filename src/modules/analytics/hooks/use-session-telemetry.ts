@@ -1,10 +1,8 @@
 'use client';
 
-import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import type { SessionStats, LogEntry } from '../types/analytics.types.ts';
-import type { SessionRecord } from '../../storage/types/storage.types.ts';
-import type { PostureMode, AlertEvent, ViolationKind } from '../../posture/types/posture.types.ts';
-import type { CameraView } from '../../vision/types/vision.types.ts';
+import type { AlertEvent, ViolationKind } from '../../posture/types/posture.types.ts';
 
 const EMPTY_STATS: SessionStats = {
   totalSeconds: 0,
@@ -21,8 +19,6 @@ export function useSessionTelemetry() {
 
   // Starts empty: a timestamp rendered on the server would not match the client (hydration error)
   const [logs, setLogs] = useState<LogEntry[]>([]);
-
-  const startTimeRef = useRef<string>(new Date().toISOString());
 
   const addLog = useCallback((message: string, type: 'info' | 'alert' | 'success' = 'info') => {
     const timestamp = new Date().toLocaleTimeString('vi-VN');
@@ -64,7 +60,6 @@ export function useSessionTelemetry() {
 
   const resetStats = useCallback(() => {
     setStats(EMPTY_STATS);
-    startTimeRef.current = new Date().toISOString();
     addLog('Đã đặt lại thống kê phiên học.', 'info');
   }, [addLog]);
 
@@ -80,46 +75,6 @@ export function useSessionTelemetry() {
     return `${mins}:${secs}`;
   }, [stats.totalSeconds]);
 
-  const buildSessionRecord = useCallback(
-    (
-      mode: PostureMode,
-      extras: { title?: string; cameraView?: CameraView; screeningAdvice?: string } = {}
-    ): Omit<SessionRecord, 'id'> => {
-      const { title, cameraView, screeningAdvice } = extras;
-      const now = new Date().toISOString();
-      const goodSeconds = Math.max(0, stats.totalSeconds - stats.badSeconds);
-
-      return {
-        mode,
-        title: title || (mode === 'personal' ? 'Phiên tự học cá nhân' : 'Giám sát lớp học'),
-        startTime: startTimeRef.current,
-        endTime: now,
-        totalSeconds: Math.round(stats.totalSeconds),
-        goodPostureSeconds: Math.round(goodSeconds),
-        goodPosturePercentage,
-        totalAlerts: stats.alertCount,
-        violationsBreakdown: {
-          closeCount: stats.closeCount,
-          tiltCount: stats.tiltCount,
-          slouchCount: stats.slouchCount,
-        },
-        cameraView,
-        postureSeconds: {
-          close: Math.round(stats.postureSeconds.close),
-          tilt: Math.round(stats.postureSeconds.tilt),
-          slouch: Math.round(stats.postureSeconds.slouch),
-        },
-        screeningAdvice,
-        logs: logs.map((l) => ({
-          timestamp: l.timestamp,
-          message: l.message,
-          type: l.type,
-        })),
-      };
-    },
-    [stats, goodPosturePercentage, logs]
-  );
-
   return {
     stats,
     logs,
@@ -128,6 +83,5 @@ export function useSessionTelemetry() {
     addLog,
     updateTick,
     resetStats,
-    buildSessionRecord,
   };
 }

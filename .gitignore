@@ -25,9 +25,6 @@ yarn-error.log*
 *.swp
 *.swo
 
-# Test temporary storage
-/data/test-storage/
-
 # OS
 .DS_Store
 Thumbs.db
@@ -35,5 +32,5 @@ Thumbs.db
 # Generated from node_modules by scripts/prepare-assets.mjs
 /public/mediapipe/
 
-# Desktop build output
-/dist-desktop/
+# Brainstorming scratch
+/.superpowers/brainstorm/

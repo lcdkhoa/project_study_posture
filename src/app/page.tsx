@@ -17,11 +17,9 @@ import {
   focalLengthFromFov,
   focalLengthFromKnownDistance,
 } from '@/modules/vision/services/iris-distance.ts';
-import { MeasurementLog } from '@/modules/analytics/services/measurement-log.ts';
-import { ReportExporter } from '@/modules/analytics/services/report-exporter.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
-import { useAppSettings } from '@/modules/storage/hooks/use-app-settings.ts';
+import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
 import { defaultAlertSynthesizer } from '@/modules/posture/services/alert-synthesizer.ts';
@@ -38,7 +36,6 @@ export default function LiveMonitoringPage() {
   const animFrameIdRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
   const lastIrisPxRef = useRef<number | undefined>(undefined);
-  const measurementLogRef = useRef<MeasurementLog>(new MeasurementLog());
 
   // Persisted settings (thresholds, audio, camera choice, layout)
   const { settings, isLoaded: settingsLoaded, updateSettings } = useAppSettings();
@@ -81,7 +78,6 @@ export default function LiveMonitoringPage() {
     addLog,
     updateTick,
     resetStats,
-    buildSessionRecord,
   } = useSessionTelemetry();
 
   // Posture Evaluator Hook
@@ -199,21 +195,6 @@ export default function LiveMonitoringPage() {
     [updateSettings, addLog, videoRef]
   );
 
-  const handleDownloadMeasurements = useCallback(() => {
-    const log = measurementLogRef.current;
-    if (log.size === 0) {
-      addLog('Chưa có số liệu đo. Bật camera và ngồi trong khung hình trước.', 'alert');
-      return;
-    }
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    ReportExporter.downloadFile(log.toCsv(), `so-lieu-do-${stamp}.csv`, 'text/csv;charset=utf-8');
-  }, [addLog]);
-
-  const handleResetStats = useCallback(() => {
-    resetStats();
-    measurementLogRef.current.clear();
-  }, [resetStats]);
-
   const handleToggleMirror = useCallback(() => {
     setIsMirrored(!isMirrored);
     updateSettings({ mirrorCamera: !isMirrored });
@@ -285,31 +266,6 @@ export default function LiveMonitoringPage() {
     addLog('Hệ thống giám sát tư thế AI đang chạy.', 'success');
   };
 
-  // Save completed session to Backend REST API
-  const handleSaveSession = async () => {
-    try {
-      const advisory = mode === 'personal' ? advisoryFromBaseline(baseline, thresholds.maxShoulderAngle) : undefined;
-      const record = buildSessionRecord(mode, {
-        cameraView: mode === 'personal' ? view : undefined,
-        screeningAdvice: advisory ? advisoryMessage(advisory) : undefined,
-      });
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(record),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        addLog(`Đã lưu phiên học thành công vào hệ thống (ID: ${data.id})`, 'success');
-      } else {
-        addLog('Lỗi khi lưu phiên học lên máy chủ.', 'alert');
-      }
-    } catch (e: any) {
-      addLog(`Lỗi lưu phiên: ${e.message}`, 'alert');
-    }
-  };
-
   // Main animation frame loop
   useEffect(() => {
     if (!isCameraActive || !isAiLoaded) return;
@@ -362,8 +318,7 @@ export default function LiveMonitoringPage() {
             showBoundingBoxes: mode === 'classroom',
           });
 
-          // 5. Update session telemetry and the raw measurement log
-          measurementLogRef.current.add(dt, evalRes.telemetry);
+          // 5. Update session telemetry
           if (detectedPoses.length > 0) {
             updateTick(dt, evalRes.hasViolation, evalRes.newAlerts, evalRes.violationKinds);
             for (const alert of evalRes.newAlerts) {
@@ -454,14 +409,12 @@ export default function LiveMonitoringPage() {
             onViewChange={handleViewChange}
             isClassroomCalibrating={isClassroomCalibrating}
             onStartClassroomCalibration={startClassroomCalibration}
-            onDownloadMeasurements={handleDownloadMeasurements}
             onToggleMirror={handleToggleMirror}
             onSwitchFacing={handleSwitchFacing}
             onSelectDevice={handleSelectDevice}
             onToggleLargeView={() => updateSettings({ largeView: !isLargeView })}
-            onResetStats={handleResetStats}
+            onResetStats={resetStats}
             onDelayChange={handleDelayChange}
-            onSaveSession={handleSaveSession}
           />
         </div>
 

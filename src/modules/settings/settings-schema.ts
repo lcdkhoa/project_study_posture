@@ -1,8 +1,33 @@
-import { JsonFileAdapter } from '../adapters/json-file-adapter.ts';
-import { resolveDataPath } from '../data-dir.ts';
-import { DEFAULT_THRESHOLDS } from '../../posture/services/posture-science.ts';
-import type { SavedBaseline, SystemSettings } from '../types/storage.types.ts';
-import type { PostureThresholds } from '../../posture/types/posture.types.ts';
+import { DEFAULT_THRESHOLDS } from '../posture/services/posture-science.ts';
+import type { PostureThresholds } from '../posture/types/posture.types.ts';
+import type { CameraView } from '../vision/types/vision.types.ts';
+
+export interface SystemSettings {
+  thresholds: PostureThresholds; // Ngưỡng cảnh báo (nguồn từng ngưỡng: posture-science.ts)
+  cameraView: CameraView;        // Camera đặt chính diện hay bên hông
+  detectionDelaySeconds: number; // Độ trễ xác nhận vi phạm (2, 3, 5s)
+  soundAlertEnabled: boolean;    // Bật/tắt âm thanh cảnh báo
+  speechAlertEnabled: boolean;   // Bật/tắt giọng đọc tiếng Việt
+  mirrorCamera: boolean;         // Trạng thái lật gương camera
+  alertVolume: number;           // Âm lượng cảnh báo (0 - 1)
+  cameraFacing: 'user' | 'environment'; // Camera trước / sau
+  cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
+  largeView: boolean;            // Bố cục khung camera lớn
+  cameraFocalRatio?: number | null; // Tiêu cự camera / bề rộng ảnh, đo bằng thước (không phụ thuộc độ phân giải)
+  personalBaseline?: SavedBaseline | null; // Tư thế chuẩn đã hiệu chuẩn (chế độ Cá nhân)
+}
+
+export interface SavedBaseline {
+  view: CameraView;
+  shoulderWidth: number;
+  neckVerticalRatio: number;
+  tiltOffsetDeg: number;
+  headTiltOffsetDeg?: number;
+  neckAngleDeg?: number;
+  trunkAngleDeg?: number;
+  eyeDistanceCm?: number;
+  calibratedAt: string;
+}
 
 export const DEFAULT_SETTINGS: SystemSettings = {
   thresholds: { ...DEFAULT_THRESHOLDS },
@@ -65,7 +90,7 @@ export function sanitizeBaseline(input: unknown): SavedBaseline | undefined {
 
 /**
  * Keeps only known keys with valid types, so a malformed request body
- * cannot corrupt settings.json.
+ * cannot corrupt the stored settings.
  */
 export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
   if (!input || typeof input !== 'object') return {};
@@ -117,46 +142,25 @@ export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
   return patch;
 }
 
-export class SettingsRepository {
-  private customPath?: string;
+export const SETTINGS_STORAGE_KEY = 'posture-guard.settings.v1';
 
-  constructor(filePath?: string) {
-    this.customPath = filePath;
+/**
+ * Turns the raw localStorage string into valid settings: defaults for missing
+ * or corrupt data, otherwise defaults merged with the sanitized stored values.
+ */
+export function parseStoredSettings(raw: string | null): SystemSettings {
+  const defaults: SystemSettings = { ...DEFAULT_SETTINGS, thresholds: { ...DEFAULT_SETTINGS.thresholds } };
+  if (raw === null) return defaults;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return defaults;
   }
-
-  private get filePath(): string {
-    return this.customPath ?? resolveDataPath('settings.json');
-  }
-
-  async getSettings(): Promise<SystemSettings> {
-    const stored = await JsonFileAdapter.readJson<Partial<SystemSettings>>(this.filePath, DEFAULT_SETTINGS);
-    // Fill in keys added in newer versions
-    const merged: SystemSettings = {
-      ...DEFAULT_SETTINGS,
-      ...stored,
-      thresholds: { ...DEFAULT_SETTINGS.thresholds, ...(stored.thresholds || {}) },
-    };
-    // Drop keys of older versions and baselines in the old format
-    for (const key of Object.keys(merged.thresholds)) {
-      if (!(key in DEFAULT_SETTINGS.thresholds)) delete (merged.thresholds as unknown as Record<string, unknown>)[key];
-    }
-    if (merged.personalBaseline) merged.personalBaseline = sanitizeBaseline(merged.personalBaseline) ?? null;
-    return merged;
-  }
-
-  async updateSettings(partial: Partial<SystemSettings>): Promise<SystemSettings> {
-    const current = await this.getSettings();
-    const updated: SystemSettings = {
-      ...current,
-      ...partial,
-      thresholds: {
-        ...current.thresholds,
-        ...(partial.thresholds || {}),
-      },
-    };
-    await JsonFileAdapter.writeJson<SystemSettings>(this.filePath, updated);
-    return updated;
-  }
+  const patch = sanitizeSettingsPatch(parsed);
+  return {
+    ...defaults,
+    ...patch,
+    thresholds: { ...defaults.thresholds, ...(patch.thresholds ?? {}) },
+  };
 }
-
-export const defaultSettingsRepo = new SettingsRepository();
