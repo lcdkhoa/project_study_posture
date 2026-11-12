@@ -13,7 +13,7 @@ interface CalibrationOverlayProps {
   calibration: CalibrationState;
   // Live phone roll (degrees), sampled a few times a second; undefined when there is no reading
   rollDeg?: number;
-  // Volume at 0 or both beep and voice off: the spoken guidance cannot be heard
+  // Volume at 0 or voice off: the spoken step-by-step instructions cannot be heard
   isGuidanceMuted: boolean;
   onRetry: () => void;
   onClose: () => void;
@@ -107,7 +107,7 @@ export function CalibrationOverlay({
             <div className="font-bold text-lg uppercase tracking-wider">{title}</div>
             <div className="text-base opacity-95 mt-0.5">{body}</div>
             {isGuidanceMuted && phase !== 'done' && (
-              <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật âm thanh để nghe hướng dẫn</div>
+              <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật giọng nói và âm lượng để nghe hướng dẫn</div>
             )}
           </div>
           <div className="flex gap-2 shrink-0">

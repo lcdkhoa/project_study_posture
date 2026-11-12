@@ -15,7 +15,8 @@ import { median } from './posture-evaluator-core.ts';
  *
  * leveling (phones with a tilt sensor): wait until the phone stands straight (roll within
  *   maxRollDeg); skipped when the sensor reports nothing.
- * countdown: time for the student to walk back to the seat while the instruction plays; ticks each second.
+ * countdown: time for the student to walk back to the seat while the instruction plays; ticks
+ *   each second once the instruction has ended.
  * positioning: wait until the student is framed well.
  * sampling: collect metrics for sampleSeconds (ticks each second); restart if the student moves.
  * The result is the student's own upright posture; every later measurement is a change from it.
@@ -81,6 +82,7 @@ export interface CalibrationConfig {
   levelStableSeconds: number;
   noSensorSeconds: number;
   countdownSeconds: number;
+  countdownTickFromSeconds: number; // no ticks while the instruction is being spoken
   // Side view on a level phone: a recording above these is a slouch, not an upright posture
   maxUprightNeckDeg: number;
   maxUprightTrunkDeg: number;
@@ -108,12 +110,23 @@ export const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
   // engineering: phones report motion many times a second; 1.5 s of silence means no usable
   // sensor (laptop, permission refused, phone lying flat), so the check is skipped, never blocking
   noSensorSeconds: 1.5,
-  // engineering: time to put the phone down, walk back and sit (matches "Bắt đầu sau năm giây")
-  countdownSeconds: 5,
-  // engineering: RULA puts neck flexion > 20 deg and trunk flexion > 20 deg in its bent bands
-  // (McAtamney & Corlett, 1993). 30 deg for the neck leaves room for looking down at a book while
-  // sitting straight; above these the student is clearly bent, so the recording is refused
+  // engineering: the calib-start instruction ("... Bắt đầu sau năm giây") is spoken for about
+  // 5.4 s (calib-start.mp3). The countdown outlasts it so the first framing prompt never cuts it
+  // off, and it is also the time to put the phone down, walk back and sit
+  countdownSeconds: 7,
+  // engineering: ticks start only once the instruction has ended (ticks at 5 s and 6 s), so they
+  // never sound over the spoken words
+  countdownTickFromSeconds: 5,
+  // engineering, NOT a RULA value. The side view measures the shoulder->ear line from the vertical
+  // in the 2D image. RULA scores neck flexion relative to the trunk, so this camera angle also
+  // includes any forward lean of the trunk and cannot be compared with RULA's bands directly.
+  // 30 deg is a group-chosen limit for "clearly bent" that leaves room for looking down at the
+  // notebook while sitting straight; it must be checked on a real phone with students looking
+  // down at their notebooks
   maxUprightNeckDeg: 30,
+  // engineering: the hip->shoulder line from the vertical in the 2D image. 20 deg is borrowed from
+  // the edge of RULA's 0-20 deg trunk band (McAtamney & Corlett, 1993) as a group-chosen limit for
+  // "clearly bent", not a validated upright threshold; it must also be checked with real students
   maxUprightTrunkDeg: 20,
 };
 
@@ -287,9 +300,18 @@ const FAILURE_CLIPS: Record<CalibrationFailure, AlertClipKey> = {
   slouched: 'calib-sit-up',
 };
 
-/** One tick each time a whole second passes, except on the frame that ends the phase. */
-function pushSecondTick(prevElapsed: number, nextElapsed: number, phaseSeconds: number, events: CalibrationEvent[]): void {
-  if (nextElapsed < phaseSeconds && Math.floor(nextElapsed) > Math.floor(prevElapsed)) events.push({ type: 'tick' });
+/**
+ * One tick each time a whole second (from `fromSecond` on) passes, except on the frame that ends the phase.
+ */
+function pushSecondTick(
+  prevElapsed: number,
+  nextElapsed: number,
+  phaseSeconds: number,
+  events: CalibrationEvent[],
+  fromSecond = 1
+): void {
+  const second = Math.floor(nextElapsed);
+  if (nextElapsed < phaseSeconds && second >= fromSecond && second > Math.floor(prevElapsed)) events.push({ type: 'tick' });
 }
 
 /** Countdown start: the instruction (or the reason for a retry) is spoken while the student sits down. */
@@ -384,7 +406,7 @@ export function stepCalibration(
     if (phaseElapsed >= cfg.countdownSeconds) {
       return { state: { ...state, phase: 'positioning', phaseElapsed: 0, stableFor: 0, sinceRetryPrompt }, events };
     }
-    pushSecondTick(state.phaseElapsed, phaseElapsed, cfg.countdownSeconds, events);
+    pushSecondTick(state.phaseElapsed, phaseElapsed, cfg.countdownSeconds, events, cfg.countdownTickFromSeconds);
     return { state: { ...state, phaseElapsed, sinceRetryPrompt }, events };
   }
 
@@ -483,7 +505,7 @@ export function stepCalibration(
 }
 
 /**
- * Seconds left in the walk-back countdown (5..1) or the recording (3, 2, 1).
+ * Seconds left in the walk-back countdown (7..1) or the recording (3, 2, 1).
  */
 export function calibrationCountdown(state: CalibrationState, cfg: CalibrationConfig = DEFAULT_CALIBRATION_CONFIG): number {
   const total = state.phase === 'countdown' ? cfg.countdownSeconds : cfg.sampleSeconds;

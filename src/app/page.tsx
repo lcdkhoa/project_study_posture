@@ -523,7 +523,7 @@ export default function LiveMonitoringPage() {
             view={view}
             calibration={calibration}
             calibrationRollDeg={calibrationRollDeg}
-            isGuidanceMuted={settings.alertVolume === 0 || (!speechEnabled && !soundEnabled)}
+            isGuidanceMuted={settings.alertVolume === 0 || !speechEnabled}
             isCalibrated={baseline.calibrated && baseline.view === view}
             onCancelCalibration={cancelCalibration}
             onSkipCountdown={skipCountdown}

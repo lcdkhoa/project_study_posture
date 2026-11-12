@@ -102,11 +102,19 @@ test('leveling times out', () => {
   assert.ok(voices(r.events).filter((c) => c === 'calib-level').length >= 3, 'the prompt repeats');
 });
 
-test('countdown ticks each second and then positions', () => {
+test('countdown ticks only after the instruction, then positions', () => {
   const { state } = startCalibrationState();
-  const r = run(state, 5.1, metrics());
-  assert.equal(ticks(r.events), 4);
-  assert.equal(r.state.phase, 'positioning');
+  // The instruction lasts about 5.4 s: no tick may sound over it
+  const speaking = run(state, 4.9, metrics());
+  assert.equal(ticks(speaking.events), 0);
+  // Ticks at 5 s and 6 s
+  const last = run(speaking.state, 2, metrics());
+  assert.equal(ticks(last.events), 2);
+  assert.equal(last.state.phase, 'countdown');
+  // At 7 s the countdown ends without a tick
+  const end = run(last.state, 0.2, metrics());
+  assert.equal(ticks(end.events), 0);
+  assert.equal(end.state.phase, 'positioning');
 });
 
 test('skipCountdown jumps to positioning', () => {
@@ -131,7 +139,7 @@ test('sampling says hold and ticks', () => {
 test('happy path: count down, position, hold still 3s, baseline saved with tilt offset', () => {
   let { state } = startCalibrationState();
   // Framing is not checked while the student is still walking back to the seat
-  ({ state } = run(state, 3, metrics()));
+  ({ state } = run(state, 5, metrics()));
   assert.equal(state.phase, 'countdown');
   ({ state } = run(state, 2.1, metrics()));
   assert.equal(state.phase, 'positioning');
@@ -272,7 +280,7 @@ test('side view without a level check records any posture', () => {
 test('each framing problem gets its own voice line, a changed problem is announced sooner', () => {
   const { state } = startCalibrationState();
   // Off-center through the countdown: first prompt right after it ends
-  let r = run(state, 5.6, metrics({ centerX: 0.9 }));
+  let r = run(state, CFG.countdownSeconds + 0.6, metrics({ centerX: 0.9 }));
   assert.deepEqual(voices(r.events), ['calib-center']);
 
   // Student moves to the middle but too close: announced after ~3s, not 8s
