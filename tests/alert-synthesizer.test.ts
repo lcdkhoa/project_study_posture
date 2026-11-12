@@ -83,3 +83,11 @@ test('triggerFeedback is rate limited to one alert per 5 s', () => {
   assert.equal(synth.triggerFeedback('x', opts), true);
   assert.equal(synth.triggerFeedback('x', opts), false);
 });
+
+test('preview unlocks audio synchronously inside the tap', () => {
+  const { calls, deps } = makeFakes();
+  const synth = new AlertSynthesizer(5000, deps);
+  synth.preview('generic', 'x', { playSound: false, speak: false });
+  assert.ok(calls.resume >= 1);
+  assert.equal(calls.primeSpeech, 1);
+});

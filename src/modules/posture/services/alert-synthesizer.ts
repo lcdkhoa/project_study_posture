@@ -99,6 +99,14 @@ export class AlertSynthesizer {
    */
   unlock(): void {
     try {
+      // iOS plays Web Audio as "ambient", which the ring/silent switch mutes; "playback" ignores it (Safari 16.4+)
+      if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
+        (navigator as any).audioSession.type = 'playback';
+      }
+    } catch {
+      /* unsupported: audio still works unless the phone is on silent */
+    }
+    try {
       const ctx = this.getContext();
       if (ctx) {
         const src = ctx.createBufferSource();
@@ -271,6 +279,8 @@ export class AlertSynthesizer {
    * Immediate preview for the settings panel, bypassing the debounce window.
    */
   preview(clip: AlertClipKey, text: string, options: { playSound: boolean; speak: boolean }): void {
+    // The voice starts in a timer, outside the tap: unlock inside the gesture first
+    this.unlock();
     if (options.playSound) this.playBeep();
     if (options.speak) setTimeout(() => void this.playVoice(clip, text), options.playSound ? 400 : 0);
   }
