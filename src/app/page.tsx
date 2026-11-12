@@ -22,6 +22,7 @@ import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluat
 import { EMPTY_EVALUATION } from '@/modules/posture/services/posture-evaluator-core.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
 import { useWakeLock } from '@/modules/device/use-wake-lock.ts';
+import { useDeviceRoll } from '@/modules/device/use-device-roll.ts';
 import { elapsedForFrame } from '@/lib/frame-time.ts';
 import { createRateGate, DETECTION_INTERVAL_MS, UI_INTERVAL_MS } from '@/lib/rate-gate.ts';
 import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
@@ -75,6 +76,10 @@ export default function LiveMonitoringPage() {
   const isCameraRunning = isCameraActive && !cameraInterrupted;
   const [isPaused, setIsPaused] = useState(false);
 
+  // Tilt sensor for the "stand the phone up" step; the overlay reads it a few times a second
+  const { rollRef, requestAccess: requestRollAccess } = useDeviceRoll();
+  const [calibrationRollDeg, setCalibrationRollDeg] = useState<number | undefined>(undefined);
+
   const {
     isLoaded: isAiLoaded,
     isLoading: isLoadingAi,
@@ -114,6 +119,7 @@ export default function LiveMonitoringPage() {
     calibration,
     isCalibrating,
     startCalibration,
+    skipCountdown,
     cancelCalibration,
     isClassroomCalibrating,
     startClassroomCalibration,
@@ -292,11 +298,13 @@ export default function LiveMonitoringPage() {
     [setMode, resetEvaluator, addLog]
   );
 
-  // Calibration buttons are taps too: unlock audio first so the voice guidance is heard
+  // Calibration buttons are taps too. Unlocking audio and asking for the tilt sensor (iPhone)
+  // must both happen before any await: browsers only allow them inside the tap
   const handleStartCalibration = useCallback(() => {
+    if (isPaused) return;
     defaultAlertSynthesizer.unlock();
-    startCalibration();
-  }, [startCalibration]);
+    void requestRollAccess().then((hasTiltSensor) => startCalibration(hasTiltSensor));
+  }, [isPaused, requestRollAccess, startCalibration]);
 
   const handleStartClassroomCalibration = useCallback(() => {
     defaultAlertSynthesizer.unlock();
@@ -309,14 +317,16 @@ export default function LiveMonitoringPage() {
     setIsPaused(!isPaused);
   }, [isPaused, mode, resetEvaluator]);
 
-  // The app cannot be calibrated while hidden (the student has left the frame)
+  // A calibration in progress cannot continue while hidden (the student has left the frame);
+  // a finished or failed panel stays
   useEffect(() => {
+    if (!isCalibrating) return;
     const onHidden = () => {
       if (document.visibilityState === 'hidden') cancelCalibration();
     };
     document.addEventListener('visibilitychange', onHidden);
     return () => document.removeEventListener('visibilitychange', onHidden);
-  }, [cancelCalibration]);
+  }, [isCalibrating, cancelCalibration]);
 
   useWakeLock(isCameraRunning && isAiLoaded && !isPaused);
 
@@ -406,7 +416,8 @@ export default function LiveMonitoringPage() {
             dt,
             isMirrored,
             { soundEnabled, speechEnabled },
-            eyeDistanceCm
+            eyeDistanceCm,
+            rollRef.current
           );
           latestResultRef.current = evalRes;
 
@@ -430,6 +441,10 @@ export default function LiveMonitoringPage() {
           if (uiDue || evalRes.newAlerts.length > 0) {
             setLastResult(evalRes);
             flushStats();
+          }
+          if (uiDue) {
+            const roll = rollRef.current;
+            setCalibrationRollDeg(roll === undefined ? undefined : Math.round(roll));
           }
         }
       }
@@ -465,6 +480,7 @@ export default function LiveMonitoringPage() {
     flushStats,
     addLog,
     videoRef,
+    rollRef,
   ]);
 
   // Status text for Header
@@ -506,8 +522,11 @@ export default function LiveMonitoringPage() {
             mode={mode}
             view={view}
             calibration={calibration}
+            calibrationRollDeg={calibrationRollDeg}
+            isGuidanceMuted={settings.alertVolume === 0 || (!speechEnabled && !soundEnabled)}
             isCalibrated={baseline.calibrated && baseline.view === view}
             onCancelCalibration={cancelCalibration}
+            onSkipCountdown={skipCountdown}
             evalResult={lastResult}
             delaySeconds={delaySeconds}
             cameraFacing={cameraPrefs.facing}

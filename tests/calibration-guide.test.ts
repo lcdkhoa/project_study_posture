@@ -4,6 +4,7 @@ import {
   DEFAULT_CALIBRATION_CONFIG as CFG,
   startCalibrationState,
   stepCalibration,
+  skipCountdown,
   checkFraming,
   finishCalibration,
   advisoryFromBaseline,
@@ -37,36 +38,111 @@ function run(
   state: CalibrationState,
   seconds: number,
   m: PoseMetrics | undefined | ((i: number) => PoseMetrics | undefined),
-  eyeDistanceCm?: number
+  eyeDistanceCm?: number,
+  rollDeg?: number
 ) {
   const events: CalibrationEvent[] = [];
   const frames = Math.round(seconds / DT);
   for (let i = 0; i < frames; i++) {
-    const r = stepCalibration(state, typeof m === 'function' ? m(i) : m, DT, CFG, eyeDistanceCm);
+    const r = stepCalibration(state, typeof m === 'function' ? m(i) : m, DT, CFG, eyeDistanceCm, rollDeg);
     state = r.state;
     events.push(...r.events);
   }
   return { state, events };
 }
 
-test('start plays the instruction clip', () => {
+const voices = (events: CalibrationEvent[]) =>
+  events.filter((e) => e.type === 'voice').map((e) => (e.type === 'voice' ? e.clip : ''));
+const ticks = (events: CalibrationEvent[]) => events.filter((e) => e.type === 'tick').length;
+
+/** Skips the countdown and frames the student until the recording starts. */
+function toSampling(state: CalibrationState, m: PoseMetrics, eyeDistanceCm?: number) {
+  return run(skipCountdown(state), 1.5, m, eyeDistanceCm).state;
+}
+
+test('without a tilt sensor, calibration counts down with the instruction clip', () => {
   const { state, events } = startCalibrationState();
-  assert.equal(state.phase, 'positioning');
+  assert.equal(state.phase, 'countdown');
+  assert.equal(state.levelChecked, false);
   assert.deepEqual(events, [{ type: 'voice', clip: 'calib-start' }]);
 });
 
-test('happy path: position, hold still 3s, baseline saved with tilt offset', () => {
+test('with a tilt sensor, calibration starts by leveling the phone', () => {
+  const { state, events } = startCalibrationState('front', true);
+  assert.equal(state.phase, 'leveling');
+  assert.deepEqual(events, []);
+});
+
+test('tilted phone is asked to stand upright, then level-ok starts the countdown', () => {
+  const { state } = startCalibrationState('front', true);
+  const tilted = run(state, 1, metrics(), undefined, 7);
+  assert.ok(voices(tilted.events).includes('calib-level'));
+  assert.equal(tilted.state.phase, 'leveling');
+
+  const level = run(tilted.state, 0.6, metrics(), undefined, 1);
+  assert.ok(level.events.some((e) => e.type === 'level-ok'));
+  assert.ok(voices(level.events).includes('calib-start'));
+  assert.equal(level.state.phase, 'countdown');
+  assert.equal(level.state.levelChecked, true);
+});
+
+test('sensor never reports: skips leveling', () => {
+  const { state } = startCalibrationState('front', true);
+  const r = run(state, 1.6, metrics(), undefined, undefined);
+  assert.equal(r.state.phase, 'countdown');
+  assert.equal(r.state.levelChecked, false);
+  assert.ok(voices(r.events).includes('calib-start'));
+});
+
+test('leveling times out', () => {
+  const { state } = startCalibrationState('front', true);
+  const r = run(state, CFG.positioningTimeoutSeconds + 1, metrics(), undefined, 10);
+  assert.equal(r.state.phase, 'failed');
+  assert.equal(r.state.failure, 'not-level');
+  assert.ok(voices(r.events).filter((c) => c === 'calib-level').length >= 3, 'the prompt repeats');
+});
+
+test('countdown ticks each second and then positions', () => {
+  const { state } = startCalibrationState();
+  const r = run(state, 5.1, metrics());
+  assert.equal(ticks(r.events), 4);
+  assert.equal(r.state.phase, 'positioning');
+});
+
+test('skipCountdown jumps to positioning', () => {
+  const { state } = startCalibrationState();
+  const skipped = skipCountdown(run(state, 2, metrics()).state);
+  assert.equal(skipped.phase, 'positioning');
+  assert.equal(skipped.phaseElapsed, 0);
+  // Any other phase is left as it is
+  assert.equal(skipCountdown(skipped), skipped);
+});
+
+test('sampling says hold and ticks', () => {
+  const { state } = startCalibrationState();
+  const positioned = run(skipCountdown(state), 1.5, metrics());
+  assert.equal(positioned.state.phase, 'sampling');
+  assert.ok(voices(positioned.events).includes('calib-hold'));
+
+  const sampling = run(positioned.state, 3, metrics());
+  assert.equal(ticks(sampling.events), 2);
+});
+
+test('happy path: count down, position, hold still 3s, baseline saved with tilt offset', () => {
   let { state } = startCalibrationState();
-  // Countdown must not start while the instruction is still being spoken
+  // Framing is not checked while the student is still walking back to the seat
   ({ state } = run(state, 3, metrics()));
+  assert.equal(state.phase, 'countdown');
+  ({ state } = run(state, 2.1, metrics()));
   assert.equal(state.phase, 'positioning');
-  ({ state } = run(state, 2, metrics()));
+  ({ state } = run(state, 1.5, metrics()));
   assert.equal(state.phase, 'sampling');
 
   const r = run(state, 3.2, metrics());
   const completed = r.events.find((e) => e.type === 'completed');
   assert.ok(completed && completed.type === 'completed');
   assert.equal(completed.baseline.calibrated, true);
+  assert.equal(completed.baseline.levelChecked, false);
   assert.ok(Math.abs(completed.baseline.shoulderWidth - 0.35) < 1e-9);
   assert.ok(Math.abs((completed.baseline.tiltOffsetDeg ?? 0) - 2) < 1e-9);
   assert.ok(r.events.some((e) => e.type === 'voice' && e.clip === 'calib-done'));
@@ -83,17 +159,16 @@ test('framing hints and periodic retry prompt, then fails after the timeout', ()
   assert.equal(checkFraming(metrics({ shoulderWidth: 0.8 })), 'too-close');
   assert.equal(checkFraming(metrics()), undefined);
 
-  let { state } = startCalibrationState();
-  const r = run(state, CFG.positioningTimeoutSeconds + 1, undefined);
+  const { state } = startCalibrationState();
+  const r = run(skipCountdown(state), CFG.positioningTimeoutSeconds + 1, undefined);
   const retries = r.events.filter((e) => e.type === 'voice' && e.clip === 'calib-retry').length;
   assert.ok(retries >= 2, `expected repeated retry prompts, got ${retries}`);
   assert.equal(r.state.phase, 'failed');
   assert.equal(r.state.failure, 'not-framed');
 });
 
-test('moving during the countdown restarts it, too much movement fails', () => {
-  let { state } = startCalibrationState();
-  ({ state } = run(state, 5, metrics()));
+test('moving during the recording restarts it, too much movement fails', () => {
+  const state = toSampling(startCalibrationState().state, metrics());
   assert.equal(state.phase, 'sampling');
 
   // Lean in sharply after 1 second of samples
@@ -108,9 +183,8 @@ test('moving during the countdown restarts it, too much movement fails', () => {
   assert.equal(fidget.state.failure, 'moving');
 });
 
-test('leaving the frame during the countdown goes back to positioning', () => {
-  let { state } = startCalibrationState();
-  ({ state } = run(state, 5, metrics()));
+test('leaving the frame during the recording goes back to positioning', () => {
+  const state = toSampling(startCalibrationState().state, metrics());
   const r = run(state, 1, undefined);
   assert.equal(r.state.phase, 'positioning');
   assert.equal(r.state.issue, 'no-person');
@@ -133,8 +207,7 @@ test('calibration never rejects a posture; persistent shoulder asymmetry gives s
 });
 
 test('front calibration records the iris distance with the baseline', () => {
-  let { state } = startCalibrationState('front');
-  ({ state } = run(state, 5, metrics(), 62));
+  const state = toSampling(startCalibrationState('front').state, metrics(), 62);
   const r = run(state, 3.2, metrics(), 62);
   const completed = r.events.find((e) => e.type === 'completed');
   assert.ok(completed && completed.type === 'completed');
@@ -148,8 +221,7 @@ test('side calibration: framing needs ear, shoulder and hip, baseline stores the
   assert.equal(checkFraming(sideMetrics({ bodyHeight: 1.2 }), 'side'), 'too-close');
   assert.equal(checkFraming(sideMetrics(), 'side'), undefined);
 
-  let { state } = startCalibrationState('side');
-  ({ state } = run(state, 5, sideMetrics()));
+  const state = toSampling(startCalibrationState('side').state, sideMetrics());
   assert.equal(state.phase, 'sampling');
   const r = run(state, 3.2, sideMetrics());
   const completed = r.events.find((e) => e.type === 'completed');
@@ -160,20 +232,47 @@ test('side calibration: framing needs ear, shoulder and hip, baseline stores the
 });
 
 test('side calibration restarts when the neck angle moves', () => {
-  let { state } = startCalibrationState('side');
-  ({ state } = run(state, 5, sideMetrics()));
+  const state = toSampling(startCalibrationState('side').state, sideMetrics());
   const moved = run(state, 1.2, (i) => sideMetrics({ neckAngleDeg: i < 30 ? 15 : 30 }));
   assert.ok(moved.events.some((e) => e.type === 'restarted'));
   assert.equal(moved.state.restarts, 1);
 });
 
-test('each framing problem gets its own voice line, a changed problem is announced sooner', () => {
-  const voices = (events: CalibrationEvent[]) =>
-    events.filter((e) => e.type === 'voice').map((e) => (e.type === 'voice' ? e.clip : ''));
+test('side view: slouched recording goes back to the countdown, then fails', () => {
+  const slouched = sideMetrics({ neckAngleDeg: 40 });
+  let state: CalibrationState = { ...startCalibrationState('side').state, levelChecked: true };
 
-  let { state } = startCalibrationState();
-  // Off-center through the instruction: first prompt right after it ends
-  let r = run(state, 5, metrics({ centerX: 0.9 }));
+  let r = run(toSampling(state, slouched), 3.2, slouched);
+  assert.ok(!r.events.some((e) => e.type === 'completed'), 'a slouched posture is not saved');
+  assert.ok(voices(r.events).includes('calib-sit-up'));
+  assert.equal(r.state.phase, 'countdown');
+  assert.equal(r.state.restarts, 1);
+  assert.equal(r.state.samples.length, 0);
+
+  state = r.state;
+  for (let i = 0; i < CFG.maxRestarts; i++) {
+    r = run(toSampling(state, slouched), 3.2, slouched);
+    state = r.state;
+  }
+  assert.equal(state.phase, 'failed');
+  assert.equal(state.failure, 'slouched');
+  assert.ok(voices(r.events).includes('calib-sit-up'));
+});
+
+test('side view without a level check records any posture', () => {
+  const slouched = sideMetrics({ neckAngleDeg: 40 });
+  const state = toSampling(startCalibrationState('side').state, slouched);
+  const r = run(state, 3.2, slouched);
+  const completed = r.events.find((e) => e.type === 'completed');
+  assert.ok(completed && completed.type === 'completed');
+  assert.equal(completed.baseline.levelChecked, false);
+  assert.equal(r.state.phase, 'done');
+});
+
+test('each framing problem gets its own voice line, a changed problem is announced sooner', () => {
+  const { state } = startCalibrationState();
+  // Off-center through the countdown: first prompt right after it ends
+  let r = run(state, 5.6, metrics({ centerX: 0.9 }));
   assert.deepEqual(voices(r.events), ['calib-center']);
 
   // Student moves to the middle but too close: announced after ~3s, not 8s
@@ -189,8 +288,7 @@ test('each framing problem gets its own voice line, a changed problem is announc
 });
 
 test('failing because the student moved plays calib-moving', () => {
-  let { state } = startCalibrationState();
-  ({ state } = run(state, 5, metrics()));
+  const state = toSampling(startCalibrationState().state, metrics());
   const r = run(state, 12, (i) => metrics({ shoulderWidth: Math.floor(i / 10) % 2 ? 0.5 : 0.35 }));
   assert.equal(r.state.failure, 'moving');
   assert.ok(r.events.some((e) => e.type === 'voice' && e.clip === 'calib-moving'));
@@ -204,6 +302,13 @@ test('display only changes when the countdown second, phase or issue changes', (
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, phase: 'positioning' }), true);
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, restarts: 1 }), true);
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, failure: 'moving' }), true);
+
+  const countdown: CalibrationState = { ...startCalibrationState().state, phaseElapsed: 0.2 };
+  assert.equal(isCalibrationDisplayChanged(countdown, { ...countdown, phaseElapsed: 0.7 }), false);
+  assert.equal(isCalibrationDisplayChanged(countdown, { ...countdown, phaseElapsed: 1.1 }), true);
+  const leveling = startCalibrationState('front', true).state;
+  assert.equal(isCalibrationDisplayChanged(leveling, { ...leveling, phaseElapsed: 3 }), false);
+  assert.equal(isCalibrationDisplayChanged(leveling, countdown), true);
 });
 
 test('advisoryMessage drops the camera-level hint once the level was checked', () => {

@@ -23,6 +23,7 @@ import {
   DEFAULT_CALIBRATION_CONFIG,
   isCalibrationActive,
   isCalibrationDisplayChanged,
+  skipCountdown as skipCalibrationCountdown,
   startCalibrationState,
   stepCalibration,
   type CalibrationAdvisory,
@@ -65,7 +66,8 @@ export function usePostureEvaluator(initialOptions?: {
   const [calibration, setCalibration] = useState<CalibrationState>(IDLE_CALIBRATION);
   const callbacksRef = useRef(initialOptions);
   callbacksRef.current = initialOptions;
-  const pendingStartVoiceRef = useRef(false);
+  // Start events wait for the next frame, which knows the audio options
+  const pendingStartEventsRef = useRef<CalibrationEvent[]>([]);
 
   // Mutable timers for frame-rate independent tracking
   const badDurationRef = useRef<number>(0);
@@ -100,6 +102,9 @@ export function usePostureEvaluator(initialOptions?: {
     (events: CalibrationEvent[], options: AudioOptions) => {
       for (const ev of events) {
         if (ev.type === 'voice') speak(ev.clip, options);
+        // Ticks guide the calibration (not an alert): heard when either beep or voice is on
+        if (ev.type === 'tick' && (options.soundEnabled || options.speechEnabled)) defaultAlertSynthesizer.playTick();
+        if (ev.type === 'level-ok' && options.soundEnabled) defaultAlertSynthesizer.playBeep();
         if (ev.type === 'completed') {
           setBaseline(ev.baseline);
           resetMeasurements();
@@ -112,15 +117,23 @@ export function usePostureEvaluator(initialOptions?: {
   );
 
   // Calibration action: the instruction voice plays on the next frame (needs audio options)
-  const startCalibration = useCallback(() => {
-    if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
-    const { state } = startCalibrationState(view);
-    pendingStartVoiceRef.current = true;
-    updateCalibration(state);
-  }, [mode, view, updateCalibration]);
+  const startCalibration = useCallback(
+    (hasTiltSensor: boolean) => {
+      if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
+      const { state, events } = startCalibrationState(view, hasTiltSensor);
+      pendingStartEventsRef.current = events;
+      updateCalibration(state);
+    },
+    [mode, view, updateCalibration]
+  );
+
+  // A helper is there: no need to wait for the student to walk back
+  const skipCountdown = useCallback(() => {
+    updateCalibration(skipCalibrationCountdown(calibRef.current));
+  }, [updateCalibration]);
 
   const cancelCalibration = useCallback(() => {
-    pendingStartVoiceRef.current = false;
+    pendingStartEventsRef.current = [];
     updateCalibration({ ...IDLE_CALIBRATION, view });
   }, [updateCalibration, view]);
 
@@ -141,6 +154,7 @@ export function usePostureEvaluator(initialOptions?: {
   /**
    * Frame evaluation step called per requestAnimationFrame.
    * `rawEyeDistanceCm` is the live iris measurement (front view), if a face was found.
+   * `rollDeg` is the phone's roll from the tilt sensor, used to level the phone while calibrating.
    */
   const evaluateFrame = useCallback(
     (
@@ -148,20 +162,22 @@ export function usePostureEvaluator(initialOptions?: {
       dt: number,
       isMirrored: boolean,
       options: AudioOptions,
-      rawEyeDistanceCm?: number
+      rawEyeDistanceCm?: number,
+      rollDeg?: number
     ): EvaluationResult => {
       eyeDistanceRef.current = smoothScalar(eyeDistanceRef.current, rawEyeDistanceCm, dt, 0.6);
       const eyeDistanceCm = eyeDistanceRef.current;
       const calib = calibRef.current;
 
       if (mode === 'personal' && calib.phase !== 'idle' && calib.phase !== 'failed') {
-        if (pendingStartVoiceRef.current) {
-          pendingStartVoiceRef.current = false;
-          handleCalibrationEvents(startCalibrationState(calib.view).events, options);
+        if (pendingStartEventsRef.current.length > 0) {
+          const startEvents = pendingStartEventsRef.current;
+          pendingStartEventsRef.current = [];
+          handleCalibrationEvents(startEvents, options);
         }
         const primary = pickPrimaryPose(detectedPoses, calib.view);
         const cfg = { ...DEFAULT_CALIBRATION_CONFIG, asymmetryAdvisoryDeg: thresholds.maxShoulderAngle };
-        const { state, events } = stepCalibration(calib, primary?.metrics, dt, cfg, eyeDistanceCm);
+        const { state, events } = stepCalibration(calib, primary?.metrics, dt, cfg, eyeDistanceCm, rollDeg);
         if (state !== calib) updateCalibration(state);
         handleCalibrationEvents(events, options);
 
@@ -264,6 +280,7 @@ export function usePostureEvaluator(initialOptions?: {
     calibration,
     isCalibrating: isCalibrationActive(calibration),
     startCalibration,
+    skipCountdown,
     cancelCalibration,
     isClassroomCalibrating,
     startClassroomCalibration,

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvaluationResult, PostureMode } from '@/modules/posture/types/posture.types.ts';
 import type { CameraDevice, CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
 import type { CameraView } from '@/modules/vision/types/vision.types.ts';
-import type { CalibrationState } from '@/modules/posture/services/calibration-guide.ts';
+import { isCalibrationActive, type CalibrationState } from '@/modules/posture/services/calibration-guide.ts';
 import { CalibrationOverlay } from './CalibrationOverlay.tsx';
 
 interface VideoContainerProps {
@@ -16,6 +16,8 @@ interface VideoContainerProps {
   mode: PostureMode;
   view: CameraView;
   calibration: CalibrationState;
+  calibrationRollDeg?: number;
+  isGuidanceMuted: boolean;
   isCalibrated: boolean;
   evalResult: EvaluationResult;
   delaySeconds: number;
@@ -30,6 +32,7 @@ interface VideoContainerProps {
   onStartCamera: () => void;
   onStartCalibration: () => void;
   onCancelCalibration: () => void;
+  onSkipCountdown: () => void;
   onViewChange: (view: CameraView) => void;
   isClassroomCalibrating: boolean;
   onStartClassroomCalibration: () => void;
@@ -96,6 +99,8 @@ export function VideoContainer({
   mode,
   view,
   calibration,
+  calibrationRollDeg,
+  isGuidanceMuted,
   isCalibrated,
   evalResult,
   delaySeconds,
@@ -110,6 +115,7 @@ export function VideoContainer({
   onStartCamera,
   onStartCalibration,
   onCancelCalibration,
+  onSkipCountdown,
   onViewChange,
   isClassroomCalibrating,
   onStartClassroomCalibration,
@@ -163,7 +169,7 @@ export function VideoContainer({
       ? 'Tư thế đầu, vai và khoảng cách mắt đang ổn'
       : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt';
 
-  const isCalibrating = calibration.phase === 'positioning' || calibration.phase === 'sampling';
+  const isCalibrating = isCalibrationActive(calibration);
   const showCalibration = calibration.phase !== 'idle';
   const noStudent = evalResult.annotatedPoses.length === 0 && !isCalibrating;
 
@@ -302,7 +308,14 @@ export function VideoContainer({
 
         {/* Guided calibration over the live video */}
         {isActive && (
-          <CalibrationOverlay calibration={calibration} onRetry={onStartCalibration} onClose={onCancelCalibration} />
+          <CalibrationOverlay
+            calibration={calibration}
+            rollDeg={calibrationRollDeg}
+            isGuidanceMuted={isGuidanceMuted}
+            onRetry={onStartCalibration}
+            onClose={onCancelCalibration}
+            onSkipCountdown={onSkipCountdown}
+          />
         )}
       </div>
 
@@ -415,7 +428,7 @@ export function VideoContainer({
                   : 'Máy hướng dẫn em vào vị trí rồi ghi nhớ tư thế ngồi thẳng trong 3 giây'
               }
               onClick={onStartCalibration}
-              disabled={!isActive || isCalibrating}
+              disabled={!isActive || isCalibrating || isPaused}
             />
           )}
           <ControlButton
