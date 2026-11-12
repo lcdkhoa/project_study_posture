@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | `close.mp3` ✅ | Cảnh báo "cúi sát vở" (chế độ Cá nhân) | Cúi sát vở quá rồi, ngẩng đầu lên nhé |
 | `tilt.mp3` ✅ | Lệch vai (cả khi hiệu chuẩn thấy vai lệch) | Ngồi cân hai vai lại nhé |
-| `slouch.mp3` ✅ | Gù lưng / cúi gục đầu (cả khi hiệu chuẩn thấy em đang cúi) | Ngồi thẳng lưng lên nhé |
+| `slouch.mp3` ✅ | Cúi người/gập lưng hoặc cúi gục đầu (cả khi hiệu chuẩn thấy em đang cúi) | Ngồi thẳng lưng lên nhé |
 | `generic.mp3` ✅ | Nhắc chung khi không rõ lỗi (đang dùng chung file với `slouch.mp3`) | Ngồi thẳng lưng lên nhé |
 | `classroom.mp3` ✅ | Chế độ Lớp học, có học sinh ngồi sai | Các em chú ý tư thế ngồi nhé |
 | `good-job.mp3` ✅ | Em đã sửa lại tư thế sau khi bị nhắc (tối đa 1 lần/20 giây) | Tốt lắm, giữ tư thế này nhé |
@@ -25,3 +25,6 @@
 Gợi ý: mỗi file 1–3 giây, MP3 128 kbps, mono. Sau khi thêm file, bấm "Nghe thử" trong mục
 "Âm thanh & giọng nói cảnh báo" để kiểm tra.
 Tiếng đếm ngược và tiếng "tách" mỗi giây khi hiệu chuẩn do app tự tạo, không cần file.
+
+Đổi file trong `public/audio`, `public/models` hoặc nâng MediaPipe → bản build mới tự đổi tên cache (bước `postbuild`
+`scripts/finalize-sw.mjs`), máy của các em tự tải lại file mới ở lần mở app có mạng kế tiếp. Không cần sửa `sw.js`.

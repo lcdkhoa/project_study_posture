@@ -1,10 +1,10 @@
 # Thiết kế: AI Posture Guard chạy trên điện thoại (PWA) và hiệu chuẩn tư thế mới
 
-Ngày: 2026-11-12 · Trạng thái: chờ duyệt
+Ngày: 2026-11-12 · Trạng thái: đã triển khai (các điểm đổi so với bản duyệt ghi ở mục 15)
 
 ## 1. Mục đích và lý do
 
-AI Posture Guard là sản phẩm dự thi **Khoa học Kỹ thuật (KHKT) của học sinh**. App theo dõi tư thế ngồi học, nhắc khi em cúi sát vở, lệch vai hoặc gù lưng. App **không chẩn đoán** cong vẹo cột sống.
+AI Posture Guard là sản phẩm dự thi **Khoa học Kỹ thuật (KHKT) của học sinh**. App theo dõi tư thế ngồi học, nhắc khi em cúi sát vở, lệch vai hoặc cúi người/gập lưng. App **không chẩn đoán** cong vẹo cột sống.
 
 Hiện app chỉ chạy được trên laptop Windows (Electron hoặc server Node trên `127.0.0.1`). Thực tế học sinh dùng **điện thoại** là chính; phụ huynh có thể đặt **laptop** cạnh bàn học để thay. Khi một học sinh dùng thử:
 
@@ -69,9 +69,12 @@ Bản phác đã duyệt: `.superpowers/brainstorm/35703-1794474006/content/moni
 - **CI mới** (`.github/workflows/ci.yml`): chạy `tsc --noEmit` và `npm test` trên Ubuntu. Không build `.exe`.
 - **PWA:**
   - `app/manifest.ts`: tên, `display: standalone`, `theme_color`, `background_color`, icon 192 và 512 PNG (cách tạo icon do người làm chọn).
-  - `public/sw.js` viết tay: cache app shell khi cài. Mô hình, WASM và audio cache-first theo lần tải đầu (không precache cả 3 biến thể WASM). Có tên phiên bản cache để xóa cache cũ.
+  - `public/sw.js` viết tay, có chỗ giữ chỗ cho tên cache và danh sách precache. Bước **`postbuild`** (`scripts/finalize-sw.mjs`, chỉ dùng thư viện có sẵn của Node) viết lại `out/sw.js`:
+    - tên cache app = hash nội dung mọi file precache; tên cache mô hình = hash nội dung `models/` và `mediapipe/`. Đổi file audio, mô hình, WASM hay code app thì bản build mới tự đổi tên cache, cache cũ bị xóa khi SW mới kích hoạt;
+    - precache khi cài: `/` (bắt buộc), manifest, icon, mọi file `/_next/static/**`, mọi `/audio/*.mp3` (từng file, lỗi một file không làm hỏng lần cài).
+  - Mô hình và WASM (lớn, 3 biến thể WASM, trình duyệt chỉ dùng 1) **không** precache: cache-first theo lần tải đầu, nên người dùng bật camera một lần khi có mạng.
   - Đăng ký service worker chỉ ở bản production.
-  - `vercel.json`: `sw.js` không cache phía CDN (`Cache-Control: no-cache`); `/models/*` và `/mediapipe/*` cache lâu.
+  - `vercel.json`: `"buildCommand": "npm run build"` và `"outputDirectory": "out"` để `prebuild`/`postbuild` luôn chạy; `sw.js` không cache phía CDN (`Cache-Control: no-cache`); `/models/*` và `/mediapipe/*` cache lâu.
 - **MediaPipe offline:** vẫn ưu tiên file trong `public/`, CDN chỉ là dự phòng như hiện tại. `prepare-assets.mjs` giữ nguyên (chạy ở `prebuild` trên Vercel).
 - **Tài liệu:** cập nhật `README.md` (link Vercel, cách nối Vercel với repo, cách cài PWA lên màn hình chính trên iPhone/Android) và `agent.md` (bỏ phần server/storage/Electron, cập nhật sơ đồ thư mục).
 
@@ -85,13 +88,14 @@ Một luồng duy nhất cho cả "tự làm" lẫn "có bạn giúp":
    - nếu âm lượng app bằng 0 hoặc giọng nói đang tắt thì báo ngay trên màn hình: "Bật âm thanh để nghe hướng dẫn".
 2. **Kiểm tra máy đặt thẳng** bằng cảm biến nghiêng (`deviceorientation`): nếu máy nghiêng sang trái/phải quá một ngưỡng nhỏ thì hiện "Máy đang nghiêng X°" và nói "Hãy dựng máy thẳng", bíp khi đã thẳng.
    - Máy không có cảm biến (laptop) hoặc em từ chối quyền thì bỏ qua bước này, không chặn.
-   - Ngưỡng nghiêng là ngưỡng `engineering`, ghi nguồn hoặc lý do vào `THRESHOLD_SOURCES`.
+   - Máy vẫn nghiêng sau 25 giây thì **cũng bỏ qua, không báo lỗi**: chuyển sang đếm ngược với `levelChecked: false`, màn hình ghi "Đã bỏ qua bước kiểm tra máy thẳng".
+   - Ngưỡng nghiêng (3°) là ngưỡng `engineering`, ghi lý do trong `CALIBRATION_SOURCES` (`posture-science.ts`, cạnh `THRESHOLD_SOURCES`) và trong `docs/references/nguon-khoa-hoc.html` mục 9.
    - Ý nghĩa: lệch vai đo được khi máy nghiêng là sai số của máy, không phải của em. App hiện đang phải nhắc "kiểm tra camera có đặt thẳng không" (`calibration-guide.ts:382`).
-3. **Đếm ngược 5 giây để em về chỗ.** Giọng nói: "Về chỗ, ngồi thẳng lưng, nhìn vào vở". Có nút **"Bỏ qua đếm ngược"** cho trường hợp có bạn giúp.
+3. **Đếm ngược 7 giây để em về chỗ.** Giọng nói: "Về chỗ, ngồi thẳng lưng, nhìn vào vở" (dài khoảng 5,4 giây), tiếng bíp đếm chỉ từ giây thứ 5 để không chồng lên lời nói. Có nút **"Bỏ qua đếm ngược"** cho trường hợp có bạn giúp. 7 giây là ngưỡng `engineering` (độ dài câu hướng dẫn), ghi trong `CALIBRATION_SOURCES`.
 4. **Căn khung hình bằng giọng nói**, như `stepCalibration` hiện tại (quá xa / quá gần / lệch tâm / không thấy người). Giờ chắc chắn nghe được.
 5. **Ghi tư thế 3 giây**, có tiếng "tách" ngắn mỗi giây để em biết máy vẫn đang đo. Cuối cùng nói "Xong rồi".
-   - **Góc bên hông:** nếu lúc ghi, góc cổ hoặc góc thân so với phương thẳng đứng vượt một mức "rõ ràng đang cúi" thì không ghi, nói "Ngồi thẳng lưng lên rồi thử lại". Làm vậy để tránh ghi tư thế gù làm chuẩn. Góc so với phương thẳng đứng chỉ đáng tin khi máy đặt thẳng: nếu bước 2 bị bỏ qua thì không áp dụng kiểm tra này. Mức này là ngưỡng `engineering` có ghi lý do.
-   - **Góc chính diện:** giữ như hiện tại (không biết được em có thật sự ngồi thẳng không). Lời khuyên sàng lọc về lệch vai vẫn giữ, nhưng chỉ đưa ra khi máy đã được kiểm tra là thẳng.
+   - **Góc bên hông:** nếu lúc ghi, góc cổ hoặc góc thân so với phương thẳng đứng vượt một mức "rõ ràng đang cúi" thì không ghi, nói "Ngồi thẳng lưng lên rồi thử lại". Làm vậy để tránh ghi tư thế gù làm chuẩn. Góc so với phương thẳng đứng chỉ đáng tin khi máy đặt thẳng: nếu bước 2 bị bỏ qua thì không áp dụng kiểm tra này. Mức này là ngưỡng `engineering` (cổ 30°, thân 20°, đo đường vai → tai và hông → vai so với phương thẳng đứng trên ảnh 2D, không phải góc cúi đầu so với thân của RULA), ghi lý do trong `CALIBRATION_SOURCES`.
+   - **Góc chính diện:** giữ như hiện tại (không biết được em có thật sự ngồi thẳng không). Lời khuyên sàng lọc về lệch vai theo quy tắc ở mục 11: luôn hiện khi vai lệch, kèm câu "hãy kiểm tra camera có đặt thẳng không" trừ khi `levelChecked` đúng.
 6. Thất bại hay hoàn thành đều có **giọng nói và chữ lớn trên màn hình**.
 
 Giữ các phần hiện có: máy trạng thái thuần trong `calibration-guide.ts` (thêm pha `leveling` và `countdown`), mốc hiệu chuẩn lưu lại để không phải hiệu chuẩn mỗi lần mở app, cùng các test hiện có. Chế độ **Lớp học** giữ cách "Ghi mốc cả lớp" như cũ; chỉ hưởng phần mở khóa âm thanh và kiểm tra máy thẳng (nếu làm đơn giản được).
@@ -116,7 +120,7 @@ Giữ các phần hiện có: máy trạng thái thuần trong `calibration-guid
 
 - **Bỏ cảnh báo theo khoảng cách cm** (ngưỡng OSHA 50 cm dành cho màn hình máy tính; camera đo mắt → điện thoại, không phải mắt → vở). Có thể vẫn hiện số cm để tham khảo trong bảng số đo trên laptop/cài đặt.
 - **"Cúi sát vở"** ở góc chính diện *(quyết định của người viết)*: giữ **hai cờ riêng như hiện tại**, chỉ đổi cách tính cờ "quá gần":
-  - `isHeadDropped` (đầu hạ thấp, `headHeightPct` < `minHeadHeightPct`) giữ nguyên, loại `slouch`.
+  - `isHeadDropped` (đầu hạ thấp, `headHeightPct` < `minHeadHeightPct`) giữ cách tính, nhưng ở góc chính diện chế độ Cá nhân được báo là loại `close`, nhãn **"Cúi sát vở"** (đầu hạ xuống khi học bằng vở chính là cúi sát vở). Chế độ Lớp học vẫn là `slouch` / "Cúi đầu".
   - `isTooClose` luôn tính theo **tỉ lệ lại gần so với lúc hiệu chuẩn** (`proximityPct` > `maxProximityRatio`). Nếu có mống mắt thì dùng tỉ lệ khoảng cách mống mắt (cm lúc hiệu chuẩn / cm hiện tại), không có thì dùng cỡ vai. Bỏ ngưỡng `minEyeDistanceCm` khỏi `PostureThresholds` và loại bỏ nó khi đọc cài đặt cũ.
   - Hai cờ kết hợp kiểu **HOẶC**, cờ nào bật cũng nhắc "cúi sát vở". Nhãn và giọng nói của loại `close` đổi sang ngữ cảnh vở.
   - Chế độ Lớp học giữ nguyên (chỉ đo đầu hạ thấp và lệch vai).
@@ -127,13 +131,13 @@ Giữ các phần hiện có: máy trạng thái thuần trong `calibration-guid
   | Tên file | Mới / sửa | Khi nào phát | Câu |
   | --- | --- | --- | --- |
   | `calib-level.mp3` | mới | Máy đang nghiêng (bước 2), nhắc lại mỗi vài giây | Hãy dựng điện thoại thẳng đứng |
-  | `calib-start.mp3` | sửa | Bắt đầu đếm ngược (bước 3) | Về chỗ ngồi, ngồi thẳng lưng, nhìn vào vở. Bắt đầu sau năm giây |
+  | `calib-start.mp3` | sửa | Bắt đầu đếm ngược (bước 3) | Về chỗ ngồi, ngồi thẳng lưng, nhìn vào vở. Bắt đầu sau bảy giây (file hiện có nói "năm giây", nên thu lại) |
   | `calib-hold.mp3` | mới | Bắt đầu ghi tư thế (bước 5) | Giữ yên ba giây |
   | `calib-sit-up.mp3` | mới | Bên hông: đang cúi rõ khi ghi (bước 5) | Em đang cúi, ngồi thẳng lưng lên rồi thử lại nhé |
   | `close.mp3` | sửa | Cảnh báo "cúi sát vở" | Cúi sát vở quá rồi, ngẩng đầu lên nhé |
 
   `public/audio/README.md` cập nhật theo bảng này và bỏ câu "Bản .exe cần build lại".
-- Màn hướng dẫn đặt máy gợi ý: "Đặt bên hông nếu được, đo gù chính xác hơn".
+- Màn hướng dẫn đặt máy gợi ý: "Đặt bên hông nếu được, đo cúi cổ và gập lưng chính xác hơn" (không dùng chữ "gù": app không đo độ gù cột sống).
 
 ## 10. Chọn camera
 
@@ -153,7 +157,8 @@ Giữ các phần hiện có: máy trạng thái thuần trong `calibration-guid
 - *(Quyết định của người viết)* Mốc lưu kèm `deviceId` của camera lúc hiệu chuẩn. Đổi sang camera khác (ví dụ từ camera trước sang camera sau góc rộng) thì coi mốc đó là chưa hiệu chuẩn và nhắc hiệu chuẩn lại, vì cỡ vai và tỉ lệ cổ phụ thuộc vào ống kính.
 - *(Quyết định của người viết)* Mốc lưu thêm cờ `levelChecked` (bước kiểm tra máy thẳng đã qua hay chưa). Lời khuyên sàng lọc lệch vai:
   - khi `levelChecked` đúng thì hiện bình thường;
-  - khi không có cảm biến (laptop) thì vẫn hiện, kèm câu nhắc "hãy kiểm tra camera có đặt thẳng không" như hiện tại.
+  - khi `levelChecked` sai (laptop không có cảm biến, từ chối quyền, hoặc dựng máy quá thời gian) thì vẫn hiện, kèm câu nhắc "hãy kiểm tra camera có đặt thẳng không" như hiện tại.
+- *(Thêm khi triển khai)* Mốc đã lưu thuộc camera khác thì báo "Đã đổi camera, hãy hiệu chuẩn lại tư thế." một lần mỗi lần đổi; câu này và câu "không tìm thấy camera đã chọn" hiện vài giây trên dải trạng thái, không chỉ trong nhật ký.
 
 ## 12. Giao diện
 
@@ -181,3 +186,15 @@ Giữ các phần hiện có: máy trạng thái thuần trong `calibration-guid
   - đổi camera trước/sau/góc rộng;
   - cài lên màn hình chính rồi mở lại khi tắt mạng.
 - Trên laptop (Chrome/Edge): bố cục hai cột, webcam chạy.
+
+## 15. Thay đổi sau khi triển khai
+
+Các quyết định khi làm và khi review (mã R lấy từ nhật ký `.superpowers/sdd/2026-11-12-mobile-pwa/progress.md`). Các mục trên đã được sửa theo:
+
+- **R7** (mục 9): ở góc chính diện chế độ Cá nhân, đầu hạ thấp cũng báo là `close` / "Cúi sát vở" (cờ nào bật cũng nhắc cúi sát vở); Lớp học vẫn "Cúi đầu".
+- **R12** (mục 6 bước 3): đếm ngược 7 giây thay vì 5, tiếng bíp chỉ từ giây thứ 5, vì câu `calib-start.mp3` dài khoảng 5,4 giây.
+- **R14** (mục 9): gợi ý đặt máy dùng "đo cúi cổ và gập lưng chính xác hơn" thay cho "đo gù chính xác hơn".
+- **R18** (mục 5): bước `postbuild` `scripts/finalize-sw.mjs` đặt tên cache theo hash nội dung và precache shell, manifest, icon, `/_next/static/**`, giọng nói; `vercel.json` đặt `buildCommand`/`outputDirectory`. Thực hiện: tên cache mô hình/WASM tách riêng, theo hash riêng của chúng, để một lần cập nhật app thường không xóa ~20 MB mô hình đã tải.
+- **R19** (mục 7): clip giọng nói báo 404 thì coi là thiếu cả phiên (dùng giọng của máy); lỗi mạng thì lần này dùng giọng của máy nhưng lần sau thử lại file.
+- **R20**: khóa nút đổi chế độ khi đang hiệu chuẩn; kiểm tra lại "đang tạm dừng" và "trang còn hiện" sau khi chờ cảm biến nghiêng; dựng máy quá thời gian thì bỏ qua bước kiểm tra (mục 6 bước 2) thay vì báo lỗi; khung căn người theo đúng hình sau khi xoay máy; bảng số đo trong Cài đặt chỉ vẽ khi bảng mở; sửa câu chữ cũ; báo đổi camera trên màn hình (mục 11).
+- **R21**: spec được sửa để mô tả đúng bản đã làm (mục 5, 6, 9, 11 và mục này); giới hạn khi hiệu chuẩn nằm trong `CALIBRATION_SOURCES` và trang nguồn khoa học mục 9.

@@ -13,9 +13,9 @@
 1. **Cá nhân (1 học sinh):** có bước hiệu chuẩn tư thế chuẩn (`baseline`) với cảm biến nghiêng máy và giọng hướng dẫn.
 2. **Lớp học (đa học sinh, tối đa 6):** một camera góc rộng; giáo viên bấm "Ghi mốc cả lớp" khi các em ngồi thẳng; mỗi em được so với tư thế của chính mình.
 
-Chế độ Cá nhân có 2 vị trí camera: **chính diện** (khoảng cách mắt theo cm, lệch vai, nghiêng đầu, cúi đầu tương đối) và **bên hông** (góc cúi cổ, gập thân theo độ, theo thang RULA).
+Chế độ Cá nhân có 2 vị trí camera: **chính diện** (cúi sát vở = mặt lại gần máy so với lúc hiệu chuẩn, số cm chỉ để tham khảo; lệch vai, nghiêng đầu, cúi đầu tương đối) và **bên hông** (góc cúi cổ, gập thân theo độ, theo thang RULA).
 
-> **Quy tắc khoa học:** mọi ngưỡng phải ghi nguồn trong `modules/posture/services/posture-science.ts` (`THRESHOLD_SOURCES`), phân biệt `standard` (chuẩn đã công bố) và `engineering` (nhóm tự chọn, cần thực nghiệm). Không được thêm con số "chuẩn" không có nguồn. Danh sách nguồn: `docs/references/nguon-khoa-hoc.html`. Ứng dụng không chẩn đoán gù/vẹo cột sống.
+> **Quy tắc khoa học:** mọi ngưỡng phải ghi nguồn trong `modules/posture/services/posture-science.ts` (`THRESHOLD_SOURCES` cho ngưỡng cảnh báo, `CALIBRATION_SOURCES` cho giới hạn khi hiệu chuẩn), phân biệt `standard` (chuẩn đã công bố) và `engineering` (nhóm tự chọn, cần thực nghiệm). Không được thêm con số "chuẩn" không có nguồn. Danh sách nguồn: `docs/references/nguon-khoa-hoc.html`. Ứng dụng không chẩn đoán gù/vẹo cột sống.
 
 ### Nguyên tắc cốt lõi (Golden Rules):
 1. **Không có backend:** mọi thứ chạy và lưu trên máy của người dùng (cài đặt, mốc hiệu chuẩn trong `localStorage`). Không API route, không server, không gửi hình hay dữ liệu đi đâu. Mô hình AI (`@mediapipe/tasks-vision`) chạy phía client bằng GPU/WASM.
@@ -34,10 +34,11 @@ Chế độ Cá nhân có 2 vị trí camera: **chính diện** (khoảng cách 
 project_study_posture/
 ├── agent.md                         # Tài liệu này
 ├── README.md                        # Hướng dẫn người dùng + lập trình viên
-├── vercel.json                      # Header cache cho sw.js, models, mediapipe, audio
+├── vercel.json                      # buildCommand/outputDirectory (để chạy pre/postbuild) + header cache
 ├── docs/                            # Spec, plan, tài liệu tham khảo khoa học
 ├── scripts/
 │   ├── prepare-assets.mjs           # Chép WASM MediaPipe vào public/mediapipe (không commit)
+│   ├── finalize-sw.mjs              # postbuild: điền tên cache (hash nội dung) + danh sách precache vào out/sw.js
 │   └── make-icons.mjs               # Tạo icon PWA (chạy tay, PNG đã commit)
 ├── public/
 │   ├── sw.js                        # Service worker viết tay (offline)
@@ -131,7 +132,12 @@ Cả ba lệnh test/tsc/build phải qua trước khi commit.
 ## 5. Offline, PWA & Âm Thanh
 
 - **Offline:** `scripts/prepare-assets.mjs` (`postinstall`/`predev`/`prebuild`) chép WASM đúng phiên bản `@mediapipe/tasks-vision` vào `public/mediapipe/wasm`. Model `public/models/pose_landmarker_lite.task` được commit. `use-pose-landmarker.ts` nạp file nội bộ trước, CDN chỉ là dự phòng; hằng `MEDIAPIPE_VERSION` phải trùng `package.json` (có test). Font Inter dùng `@fontsource-variable/inter`.
-- **Service worker (`public/sw.js`):** chỉ xử lý GET cùng origin (không cache CDN). Điều hướng: mạng trước, lỗi thì trả `/` đã cache. `/_next/static/`, `/models/`, `/mediapipe/`, `/audio/`, `/icons/`: cache trước. Đổi chiến lược cache thì tăng số trong `CACHE`. Người dùng phải mở app một lần khi có mạng (bật camera) để cache đủ model, WASM, giọng nói. Lỗi tải một clip giọng nói đánh dấu clip đó "thiếu" cả phiên và dùng SpeechSynthesis.
+- **Service worker (`public/sw.js`):** chỉ xử lý GET cùng origin (không cache CDN). Điều hướng: mạng trước, lỗi thì trả `/` đã cache. `/_next/static/`, `/models/`, `/mediapipe/`, `/audio/`, `/icons/`: cache trước. File trong repo chứa chỗ giữ chỗ (`__BUILD__`, `__MODELS__`, `__PRECACHE__`); bước `postbuild` (`scripts/finalize-sw.mjs`) viết lại `out/sw.js`:
+  - `CACHE` = hash nội dung mọi file precache (`/`, manifest, icon, mọi file `/_next/static/**`, mọi `/audio/*.mp3`); `MODEL_CACHE` = hash nội dung `models/` và `mediapipe/`. Cache khác tên bị xóa khi SW mới kích hoạt.
+  - **Quy tắc:** đổi file trong `public/audio`, `public/models` hoặc nâng MediaPipe → bản build mới tự đổi tên cache, máy người dùng tự tải lại. Không sửa tên cache bằng tay.
+  - Khi cài, SW tải sẵn shell (bắt buộc), manifest, icon, mọi file `/_next/static` và mọi giọng nói (từng file, lỗi một file không làm hỏng cả lần cài). Model và WASM (lớn, 3 biến thể WASM) **không** tải sẵn: cache khi dùng lần đầu, nên người dùng phải bật camera một lần khi có mạng.
+  - Vercel phải chạy `npm run build` (đã ghi trong `vercel.json`) để `prebuild`/`postbuild` chạy.
+- **Giọng nói offline:** `fetchClip` trả `null` khi máy chủ báo thiếu file (404) → clip bị đánh dấu "thiếu" cả phiên, dùng SpeechSynthesis. Lỗi mạng (offline, chưa cache) thì lần này đọc bằng SpeechSynthesis nhưng lần sau thử lại file.
 - **Cảnh báo:** `EvaluationResult.newAlerts` chỉ có phần tử ở frame vi phạm vượt ngưỡng trễ (rising edge). Dùng `violationKinds` (`close`/`tilt`/`slouch`), không so khớp chuỗi tiếng Việt. Giọng nói phát `public/audio/<key>.mp3` (`alert-phrases.ts`), thiếu file thì dùng SpeechSynthesis.
 - **Cài đặt:** `useAppSettings` đọc/ghi `localStorage` (khóa trong `settings-schema.ts`), dữ liệu đọc ra luôn qua `parseStoredSettings`.
-- **Hiệu chuẩn có hướng dẫn:** `calibration-guide.ts` là máy trạng thái thuần (kiểm tra thăng bằng, đếm ngược, lấy mẫu, done/failed) chạy theo từng frame trong `usePostureEvaluator`. Từ chối mẫu khi đang cúi hoặc vai lệch nhiều, lưu `tiltOffsetDeg` để bù máy đặt nghiêng. Baseline lưu qua `baseline-store.ts`. Khi học sinh sửa tư thế sau cảnh báo, app phát `good-job` (tối đa 1 lần/20 giây).
+- **Hiệu chuẩn có hướng dẫn:** `calibration-guide.ts` là máy trạng thái thuần (kiểm tra thăng bằng, đếm ngược, lấy mẫu, done/failed) chạy theo từng frame trong `usePostureEvaluator`. Bên hông và máy đã được kiểm tra thẳng: từ chối khi đang cúi rõ (`maxUprightNeckDeg`/`maxUprightTrunkDeg`). Chính diện không từ chối, chỉ đưa lời khuyên sàng lọc khi vai vẫn lệch lúc ngồi thẳng; lưu `tiltOffsetDeg` để bù máy đặt nghiêng. Dựng máy thẳng quá thời gian thì bỏ qua bước này (`levelChecked: false`) chứ không báo lỗi. Baseline lưu qua `baseline-store.ts`. Khi học sinh sửa tư thế sau cảnh báo, app phát `good-job` (tối đa 1 lần/20 giây).

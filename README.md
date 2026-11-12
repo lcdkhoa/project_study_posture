@@ -1,24 +1,29 @@
 # AI Posture Guard
 
 Ứng dụng web nhắc em ngồi học đúng tư thế: camera điện thoại hoặc laptop nhìn em ngồi, AI (MediaPipe Pose) chạy
-ngay trên máy và nhắc bằng giọng nói khi em cúi sát vở, lệch vai hoặc gù lưng. Không có máy chủ, **hình ảnh và
+ngay trên máy và nhắc bằng giọng nói khi em cúi sát vở, lệch vai hoặc cúi người/gập lưng. Không có máy chủ, **hình ảnh và
 dữ liệu không rời khỏi máy**. Ứng dụng chỉ nhắc nhở, không chẩn đoán bệnh.
 
 ## Dùng thử
 
 1. Mở link: `<URL Vercel>` (Android 13+ dùng Chrome, iPhone dùng Safari, laptop dùng Chrome/Edge).
-2. **Mở một lần khi có mạng và bật camera** để máy tải sẵn mô hình AI, WASM và giọng nói. Từ lần sau app chạy được cả khi tắt mạng.
+2. **Mở một lần khi có mạng và bật camera.** Lần mở đầu, app tự tải sẵn giao diện và toàn bộ giọng nói; mô hình AI và WASM
+   được lưu khi camera bật lần đầu. Từ lần sau app chạy được cả khi tắt mạng.
 
 ### Cài lên màn hình chính
 
-- **Android:** Chrome → ⋮ → **Thêm vào màn hình chính**.
-- **iPhone:** Safari → **Chia sẻ** → **Thêm vào MH chính**.
+- **Android:** Chrome → ⋮ → **Thêm vào màn hình chính**. Mở app khi có mạng và bật camera một lần là đủ.
+- **iPhone:** Safari → **Chia sẻ** → **Thêm vào MH chính**. Sau đó **mở biểu tượng vừa cài trên màn hình chính khi có
+  mạng và bật camera một lần**: app đã cài trên iPhone có bộ nhớ riêng, không dùng chung với Safari, nên những gì đã
+  tải trong Safari không có sẵn cho app.
   iPhone dưới iOS 18.4: vào *Cài đặt → Màn hình & Độ sáng → Tự động khóa → Không bao giờ* để màn hình không tắt khi đang theo dõi.
 
 ## Đưa lên Vercel
 
 Vercel → **Add New → Project → Import Git Repository** → chọn repo → Framework **Next.js** → giữ mặc định → **Deploy**.
-Mỗi nhánh có một link xem thử riêng.
+Mỗi nhánh có một link xem thử riêng. `vercel.json` đã đặt lệnh build `npm run build` và thư mục `out`, để bước
+chuẩn bị WASM (`prebuild`) và bước ghi phiên bản cache cho service worker (`postbuild`) luôn chạy.
+Đổi file trong `public/audio`, `public/models` hoặc nâng MediaPipe → bản build mới tự đổi tên cache, máy người dùng tự tải lại.
 
 ## Giọng nói cảnh báo
 
