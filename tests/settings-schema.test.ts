@@ -80,12 +80,11 @@ test('sanitizeSettingsPatch: drops unknown keys and invalid values', () => {
 });
 
 test('sanitizeSettingsPatch: validates camera view, focal ratio and null baseline', () => {
-  let patch = sanitizeSettingsPatch({ cameraView: 'side', cameraFocalRatio: 0.9 });
+  let patch = sanitizeSettingsPatch({ cameraView: 'side', cameraFocalRatios: { cam: 0.9 } });
   assert.equal(patch.cameraView, 'side');
-  assert.equal(patch.cameraFocalRatio, 0.9);
-  patch = sanitizeSettingsPatch({ cameraView: 'top', cameraFocalRatio: null, personalBaselines: { front: null } });
+  assert.deepEqual(patch.cameraFocalRatios, { cam: 0.9 });
+  patch = sanitizeSettingsPatch({ cameraView: 'top', personalBaselines: { front: null } });
   assert.ok(!('cameraView' in patch));
-  assert.equal(patch.cameraFocalRatio, null);
   assert.deepEqual(patch.personalBaselines, { front: null });
 });
 
@@ -105,4 +104,23 @@ test('mergeSettings: { side: null } keeps the front baseline and thresholds merg
   assert.equal(next.thresholds.maxShoulderAngle, DEFAULT_SETTINGS.thresholds.maxShoulderAngle);
   // The input is not mutated
   assert.deepEqual(current.personalBaselines.side, sideBaseline);
+});
+
+test('sanitizeSettingsPatch: cameraFocalRatios clamps values, drops long keys, keeps at most 20 entries', () => {
+  const many: Record<string, number> = {};
+  for (let i = 0; i < 30; i++) many[`cam${i}`] = 1;
+  const patch = sanitizeSettingsPatch({
+    cameraFocalRatios: { a: 9, b: 'x', ['k'.repeat(257)]: 1, ...many },
+    cameraFocalRatio: 0.9,
+  });
+  assert.equal(patch.cameraFocalRatios?.a, 5);
+  assert.ok(!('b' in (patch.cameraFocalRatios ?? {})));
+  assert.ok(!('k'.repeat(257) in (patch.cameraFocalRatios ?? {})));
+  assert.equal(Object.keys(patch.cameraFocalRatios ?? {}).length, 20);
+  assert.ok(!('cameraFocalRatio' in patch));
+});
+
+test('mergeSettings: a cameraFocalRatios patch replaces the whole map', () => {
+  const current = { ...DEFAULT_SETTINGS, cameraFocalRatios: { a: 1 } };
+  assert.deepEqual(mergeSettings(current, { cameraFocalRatios: { b: 2 } }).cameraFocalRatios, { b: 2 });
 });

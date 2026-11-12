@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EvaluationResult, PostureMode } from '@/modules/posture/types/posture.types.ts';
-import type { CameraDevice, CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
+import type { CameraFacing } from '@/modules/vision/hooks/use-camera-stream.ts';
+import type { CameraOption } from '@/modules/vision/services/camera-labels.ts';
+import CameraPicker from '@/components/controls/CameraPicker.tsx';
 import type { CameraView } from '@/modules/vision/types/vision.types.ts';
 import { isCalibrationActive, type CalibrationState } from '@/modules/posture/services/calibration-guide.ts';
 import { CalibrationOverlay } from './CalibrationOverlay.tsx';
@@ -22,8 +24,8 @@ interface VideoContainerProps {
   evalResult: EvaluationResult;
   delaySeconds: number;
   cameraFacing: CameraFacing;
-  cameraDevices: CameraDevice[];
-  cameraDeviceId?: string;
+  cameraOptions: CameraOption[];
+  activeDeviceId?: string;
   isLargeView: boolean;
   videoAspect?: { width: number; height: number } | null;
   errorText?: string | null;
@@ -105,8 +107,8 @@ export function VideoContainer({
   evalResult,
   delaySeconds,
   cameraFacing,
-  cameraDevices,
-  cameraDeviceId,
+  cameraOptions,
+  activeDeviceId,
   isLargeView,
   videoAspect,
   errorText,
@@ -477,23 +479,8 @@ export function VideoContainer({
             </span>
           </label>
 
-          {cameraDevices.length > 1 && (
-            <label className="flex flex-col gap-1" title="Chọn webcam khi máy có nhiều camera">
-              <span className="font-semibold text-slate-300">📷 Chọn camera</span>
-              <select
-                value={cameraDeviceId || ''}
-                onChange={(e) => onSelectDevice(e.target.value)}
-                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-medium focus:outline-none focus:border-indigo-500"
-              >
-                <option value="">Mặc định ({cameraFacing === 'user' ? 'camera trước' : 'camera sau'})</option>
-                {cameraDevices.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-              <span className="text-[11px] text-slate-500">Máy có webcam rời (USB) thì chọn ở đây.</span>
-            </label>
+          {cameraOptions.length > 1 && (
+            <CameraPicker options={cameraOptions} activeDeviceId={activeDeviceId} onSelect={onSelectDevice} />
           )}
         </div>
       </div>

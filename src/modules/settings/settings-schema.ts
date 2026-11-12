@@ -13,7 +13,7 @@ export interface SystemSettings {
   cameraFacing: 'user' | 'environment'; // Camera trước / sau
   cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
   largeView: boolean;            // Bố cục khung camera lớn
-  cameraFocalRatio?: number | null; // Tiêu cự camera / bề rộng ảnh, đo bằng thước (không phụ thuộc độ phân giải)
+  cameraFocalRatios: Record<string, number>; // Tiêu cự / bề rộng ảnh đo bằng thước, theo deviceId (không phụ thuộc độ phân giải)
   personalBaselines: PersonalBaselines; // Tư thế chuẩn đã hiệu chuẩn, mỗi vị trí camera một mốc (chế độ Cá nhân)
 }
 
@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   alertVolume: 0.8,
   cameraFacing: 'user',
   largeView: false,
+  cameraFocalRatios: {},
   personalBaselines: { front: null, side: null },
 };
 
@@ -55,6 +56,9 @@ function clampNumber(value: unknown, min: number, max: number): number | undefin
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
   return Math.min(max, Math.max(min, value));
 }
+
+// engineering: a phone has a handful of cameras; the cap keeps stored settings small
+const MAX_FOCAL_ENTRIES = 20;
 
 // Allowed range of every threshold
 const THRESHOLD_LIMITS: Record<keyof PostureThresholds, [number, number]> = {
@@ -119,12 +123,16 @@ export function sanitizeSettingsPatch(input: unknown): SettingsPatch {
   }
 
   if (raw.cameraView === 'front' || raw.cameraView === 'side') patch.cameraView = raw.cameraView;
-  if (raw.cameraFocalRatio === null) {
-    patch.cameraFocalRatio = null;
-  } else {
-    // Focal length in image widths: about 0.87 for a 60 deg webcam
-    const focal = clampNumber(raw.cameraFocalRatio, 0.2, 5);
-    if (focal !== undefined) patch.cameraFocalRatio = focal;
+  if (raw.cameraFocalRatios && typeof raw.cameraFocalRatios === 'object' && !Array.isArray(raw.cameraFocalRatios)) {
+    // Focal length in image widths: about 0.87 for a 60 deg webcam; one entry per camera, few cameras per device
+    const ratios: Record<string, number> = {};
+    for (const [id, value] of Object.entries(raw.cameraFocalRatios as Record<string, unknown>)) {
+      if (Object.keys(ratios).length >= MAX_FOCAL_ENTRIES) break;
+      if (id.length === 0 || id.length > 256) continue;
+      const focal = clampNumber(value, 0.2, 5);
+      if (focal !== undefined) ratios[id] = focal;
+    }
+    patch.cameraFocalRatios = ratios;
   }
 
   const delay = clampNumber(raw.detectionDelaySeconds, 1, 30);
@@ -184,6 +192,7 @@ export function parseStoredSettings(raw: string | null): SystemSettings {
     ...DEFAULT_SETTINGS,
     thresholds: { ...DEFAULT_SETTINGS.thresholds },
     personalBaselines: { ...DEFAULT_SETTINGS.personalBaselines },
+    cameraFocalRatios: {},
   };
   if (raw === null) return defaults;
   let parsed: unknown;

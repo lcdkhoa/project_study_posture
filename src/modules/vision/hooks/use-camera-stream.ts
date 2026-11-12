@@ -24,6 +24,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
   const prefsRef = useRef<CameraPreferences>({ facing: 'user' });
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
   const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(undefined);
+  const [activeFacing, setActiveFacing] = useState<CameraFacing | undefined>(undefined);
+  const [fellBack, setFellBack] = useState<boolean>(false);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -52,6 +54,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
 
       setError(null);
       setInterrupted(false);
+      setFellBack(false);
       stopTracks();
       try {
         let mediaStream: MediaStream;
@@ -64,6 +67,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
           // A saved webcam may have been unplugged: retry with the default camera
           if (nextPrefs.deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
             nextPrefs = { facing: nextPrefs.facing };
+            setFellBack(true);
             mediaStream = await navigator.mediaDevices.getUserMedia({
               video: buildVideoConstraints(nextPrefs),
               audio: false,
@@ -91,6 +95,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
         }
 
         setActiveDeviceId(settings?.deviceId || undefined);
+        const facingMode = settings?.facingMode;
+        setActiveFacing(facingMode === 'user' || facingMode === 'environment' ? facingMode : undefined);
 
         prefsRef.current = nextPrefs;
         setPrefs(nextPrefs);
@@ -132,12 +138,11 @@ export function useCameraStream(initialMirrored: boolean = true) {
   }, [stopTracks]);
 
   /**
-   * Toggles front/back camera (phones, tablets). Back camera is not mirrored.
+   * Toggles front/back camera (phones, tablets). Mirroring follows the opened camera's facing (page effect).
    */
   const switchFacing = useCallback(async () => {
     const facing: CameraFacing = prefs.facing === 'user' ? 'environment' : 'user';
     const result = await openStream({ facing });
-    if (result) setIsMirrored(facing === 'user');
     return result ? facing : null;
   }, [prefs.facing, openStream]);
 
@@ -191,6 +196,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
     prefs,
     resolution,
     activeDeviceId,
+    activeFacing,
+    fellBack,
     startCamera,
     stopCamera,
     switchFacing,

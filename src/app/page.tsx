@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { Header } from '@/components/layout/Header.tsx';
 import { VideoContainer } from '@/components/live/VideoContainer.tsx';
 import { PersonalTelemetryPanel } from '@/components/personal/PersonalTelemetryPanel.tsx';
@@ -10,6 +10,7 @@ import { AudioSettingsPanel } from '@/components/controls/AudioSettingsPanel.tsx
 import { SessionStatsPanel } from '@/components/analytics/SessionStatsPanel.tsx';
 
 import { useCameraStream } from '@/modules/vision/hooks/use-camera-stream.ts';
+import { listCameraOptions } from '@/modules/vision/services/camera-labels.ts';
 import { usePoseLandmarker } from '@/modules/vision/hooks/use-pose-landmarker.ts';
 import { useIrisDistance } from '@/modules/vision/hooks/use-iris-distance.ts';
 import {
@@ -50,7 +51,6 @@ export default function LiveMonitoringPage() {
   const { settings, isLoaded: settingsLoaded, updateSettings } = useAppSettings();
   const soundEnabled = settings.soundAlertEnabled;
   const speechEnabled = settings.speechAlertEnabled;
-  const cameraFocalRatio = settings.cameraFocalRatio ?? undefined;
 
   // Camera & AI Vision Hooks
   const {
@@ -63,11 +63,18 @@ export default function LiveMonitoringPage() {
     prefs: cameraPrefs,
     resolution: cameraResolution,
     activeDeviceId,
+    activeFacing,
+    fellBack: cameraFellBack,
     startCamera,
     switchFacing,
     selectDevice,
     setIsMirrored,
   } = useCameraStream(true);
+
+  const cameraOptions = useMemo(() => listCameraOptions(cameraDevices), [cameraDevices]);
+
+  // Ruler-calibrated focal length of the camera in use (each camera has its own)
+  const cameraFocalRatio = activeDeviceId ? settings.cameraFocalRatios[activeDeviceId] : undefined;
 
   // An interrupted camera (call, other app) shows the start screen again
   const cameraError = cameraInterrupted
@@ -182,6 +189,25 @@ export default function LiveMonitoringPage() {
     setView(settings.cameraView);
   }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setView]);
 
+  // Mirror follows the camera that actually opened (front mirrored, back not); the toggle still works afterwards
+  const mirrorKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!activeFacing && !activeDeviceId) return;
+    const key = `${activeDeviceId ?? ''}:${activeFacing ?? ''}`;
+    if (mirrorKeyRef.current === key) return;
+    const first = mirrorKeyRef.current === null;
+    mirrorKeyRef.current = key;
+    // The very first camera keeps the saved mirror choice unless it is a back camera
+    if (first && activeFacing !== 'environment') return;
+    const mirrored = activeFacing !== 'environment';
+    setIsMirrored(mirrored);
+    updateSettings({ mirrorCamera: mirrored });
+  }, [activeDeviceId, activeFacing, setIsMirrored, updateSettings]);
+
+  useEffect(() => {
+    if (cameraFellBack) addLog('Không tìm thấy camera đã chọn lần trước, đang dùng camera mặc định.', 'info');
+  }, [cameraFellBack, addLog]);
+
   const cameraKeyRef = useRef<string | null>(null);
   // Reuse the saved calibration of this camera placement and camera: no need to calibrate every time
   useEffect(() => {
@@ -238,20 +264,20 @@ export default function LiveMonitoringPage() {
     (knownDistanceCm: number): boolean => {
       const irisPx = lastIrisPxRef.current;
       const width = videoRef.current?.videoWidth;
-      if (irisPx === undefined || !width) return false;
+      if (irisPx === undefined || !width || !activeDeviceId) return false;
       const newRatio = focalLengthFromKnownDistance(irisPx, knownDistanceCm) / width;
       // The saved front baseline stored its cm with the old focal ratio: rescale it with the new one
-      const oldRatio = settings.cameraFocalRatio ?? focalLengthFromFov(width) / width;
+      const oldRatio = settings.cameraFocalRatios[activeDeviceId] ?? focalLengthFromFov(width) / width;
       const saved = settings.personalBaselines.front;
       const fitsCamera = !!saved && (!saved.cameraDeviceId || !activeDeviceId || saved.cameraDeviceId === activeDeviceId);
       updateSettings({
-        cameraFocalRatio: newRatio,
+        cameraFocalRatios: { ...settings.cameraFocalRatios, [activeDeviceId]: newRatio },
         ...(saved && fitsCamera ? { personalBaselines: { front: rescaleEyeDistance(saved, oldRatio, newRatio) } } : {}),
       });
       addLog(`Đã hiệu chỉnh khoảng cách camera theo thước: ${knownDistanceCm} cm.`, 'success');
       return true;
     },
-    [updateSettings, addLog, videoRef, settings.cameraFocalRatio, settings.personalBaselines.front, activeDeviceId]
+    [updateSettings, addLog, videoRef, settings.cameraFocalRatios, settings.personalBaselines.front, activeDeviceId]
   );
 
   const handleToggleMirror = useCallback(() => {
@@ -262,9 +288,8 @@ export default function LiveMonitoringPage() {
   const handleSwitchFacing = useCallback(async () => {
     const facing = await switchFacing();
     if (facing) {
-      // switchFacing also sets mirror: on for the front camera, off for the back one
-      // A different camera has a different focal length: the ruler calibration no longer applies
-      updateSettings({ cameraFacing: facing, cameraDeviceId: '', mirrorCamera: facing === 'user', cameraFocalRatio: null });
+      // Mirror is set by the facing effect; focal ratios are kept per camera
+      updateSettings({ cameraFacing: facing, cameraDeviceId: '' });
       addLog(facing === 'user' ? 'Đã chuyển sang camera trước.' : 'Đã chuyển sang camera sau.', 'info');
     } else {
       addLog('Không chuyển được camera. Máy có thể chỉ có một camera.', 'alert');
@@ -275,12 +300,12 @@ export default function LiveMonitoringPage() {
     async (deviceId: string) => {
       const res = await selectDevice(deviceId);
       if (res) {
-        updateSettings({ cameraDeviceId: deviceId, cameraFocalRatio: null });
-        const label = cameraDevices.find((d) => d.deviceId === deviceId)?.label ?? 'camera mặc định';
+        updateSettings({ cameraDeviceId: deviceId });
+        const label = cameraOptions.find((o) => o.deviceId === deviceId)?.name ?? 'camera mặc định';
         addLog(`Đang dùng ${label}.`, 'info');
       }
     },
-    [selectDevice, updateSettings, cameraDevices, addLog]
+    [selectDevice, updateSettings, cameraOptions, addLog]
   );
 
   // Mode switch handler
@@ -530,8 +555,8 @@ export default function LiveMonitoringPage() {
             evalResult={lastResult}
             delaySeconds={delaySeconds}
             cameraFacing={cameraPrefs.facing}
-            cameraDevices={cameraDevices}
-            cameraDeviceId={cameraPrefs.deviceId}
+            cameraOptions={cameraOptions}
+            activeDeviceId={activeDeviceId}
             isLargeView={isLargeView}
             videoAspect={cameraResolution}
             errorText={cameraError || aiError}
