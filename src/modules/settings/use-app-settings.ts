@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
+  mergeSettings,
   parseStoredSettings,
   type SettingsPatch,
   type SystemSettings,
@@ -53,12 +54,7 @@ export function useAppSettings(saveDelayMs: number = 300) {
 
   const updateSettings = useCallback(
     (patch: SettingsPatch) => {
-      const next: SystemSettings = {
-        ...latestRef.current,
-        ...patch,
-        thresholds: { ...latestRef.current.thresholds, ...(patch.thresholds || {}) },
-        personalBaselines: { ...latestRef.current.personalBaselines, ...(patch.personalBaselines || {}) },
-      };
+      const next = mergeSettings(latestRef.current, patch);
       latestRef.current = next;
       dirtyRef.current = true;
       setSettings(next);

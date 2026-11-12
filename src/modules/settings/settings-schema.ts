@@ -160,6 +160,19 @@ export function sanitizeSettingsPatch(input: unknown): SettingsPatch {
   return patch;
 }
 
+/**
+ * Applies a patch: top-level keys replace, `thresholds` merge key by key and
+ * `personalBaselines` merge view by view (`{ side: null }` leaves `front` alone).
+ */
+export function mergeSettings(current: SystemSettings, patch: SettingsPatch): SystemSettings {
+  return {
+    ...current,
+    ...patch,
+    thresholds: { ...current.thresholds, ...(patch.thresholds ?? {}) },
+    personalBaselines: { ...current.personalBaselines, ...(patch.personalBaselines ?? {}) },
+  };
+}
+
 export const SETTINGS_STORAGE_KEY = 'posture-guard.settings.v1';
 
 /**
@@ -180,10 +193,5 @@ export function parseStoredSettings(raw: string | null): SystemSettings {
     return defaults;
   }
   const patch = sanitizeSettingsPatch(parsed);
-  return {
-    ...defaults,
-    ...patch,
-    thresholds: { ...defaults.thresholds, ...(patch.thresholds ?? {}) },
-    personalBaselines: { ...defaults.personalBaselines, ...(patch.personalBaselines ?? {}) },
-  };
+  return mergeSettings(defaults, patch);
 }

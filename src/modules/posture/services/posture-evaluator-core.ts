@@ -164,7 +164,8 @@ export function measureSide(
 export function describeViolations(t: PostureTelemetry): { reasons: string[]; kinds: ViolationKind[] } {
   const reasons: string[] = [];
   const kinds = new Set<ViolationKind>();
-  if (t.isTooClose) {
+  // Front personal view: a dropped head or a close face both mean "leaning in to the book"
+  if (t.isTooClose || t.isHeadDropped) {
     reasons.push('Cúi sát vở');
     kinds.add('close');
   }
@@ -175,10 +176,6 @@ export function describeViolations(t: PostureTelemetry): { reasons: string[]; ki
   if (t.isHeadTilted) {
     reasons.push('Nghiêng đầu');
     kinds.add('tilt');
-  }
-  if (t.isHeadDropped) {
-    reasons.push('Cúi đầu');
-    kinds.add('slouch');
   }
   if (t.isNeckFlexed) {
     reasons.push(`Cúi cổ ${Math.round(t.neckFlexionDeg ?? 0)}°`);

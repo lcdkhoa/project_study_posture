@@ -199,7 +199,7 @@ export function PersonalTelemetryPanel({
             fillPercent={t?.headHeightPct ?? 0}
             isBad={!!t?.isHeadDropped}
             limitText={`Ngưỡng: < ${thresholds.minHeadHeightPct}% lúc ngồi thẳng`}
-            statusText={t?.isHeadDropped ? 'Đang cúi đầu!' : 'Ngẩng đầu'}
+            statusText={t?.isHeadDropped ? 'Cúi sát vở!' : 'Ngẩng đầu'}
             source="minHeadHeightPct"
             note="Chỉ số tương đối, chưa đổi được sang độ cúi. Muốn đo cúi cổ theo độ, đặt camera bên hông."
           />

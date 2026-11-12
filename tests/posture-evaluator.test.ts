@@ -141,7 +141,9 @@ test('front view: head drop and head side bend are relative to calibration', () 
   const dropped = evaluatePersonalPosture([makePose({ neckVerticalRatio: 0.48 })], 0.1, 0, ctx());
   assert.equal(dropped.telemetry?.headHeightPct, 80);
   assert.equal(dropped.telemetry?.isHeadDropped, true);
-  assert.deepEqual(dropped.violationKinds, ['slouch']);
+  // Front personal view: leaning in to the book is reported as "Cúi sát vở"
+  assert.deepEqual(dropped.violationKinds, ['close']);
+  assert.deepEqual(dropped.reasons, ['Cúi sát vở']);
 
   const headTilt = evaluatePersonalPosture([makePose({ headTiltSignedDeg: 14 })], 0.1, 0, ctx());
   assert.equal(headTilt.telemetry?.isHeadTilted, true);
@@ -326,4 +328,13 @@ test('pickAlertClip maps violations to voice clips', async () => {
   const c = pickAlertClip('classroom', ['slouch'], 'HS #2');
   assert.equal(c.clip, 'classroom');
   assert.ok(c.text.includes('HS #2'));
+});
+
+test('front view: head drop and a close face give one "Cúi sát vở" reason', () => {
+  const base = { ...frontBaseline, eyeDistanceCm: 40 };
+  const r = evaluatePersonalPosture([makePose({ neckVerticalRatio: 0.48 })], 0.1, 0, ctx({ baseline: base, eyeDistanceCm: 30 }));
+  assert.equal(r.telemetry?.isHeadDropped, true);
+  assert.equal(r.telemetry?.isTooClose, true);
+  assert.deepEqual(r.reasons, ['Cúi sát vở']);
+  assert.deepEqual(r.violationKinds, ['close']);
 });

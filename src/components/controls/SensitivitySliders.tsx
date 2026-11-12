@@ -47,7 +47,7 @@ export function SensitivitySliders({ thresholds, onThresholdsChange }: Sensitivi
         </summary>
         <div className="mt-3 space-y-4 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
           <p className="text-[11px] text-slate-500">
-            <span className="text-emerald-300">Có nguồn</span> = lấy từ chuẩn đã công bố (RULA, OSHA).{' '}
+            <span className="text-emerald-300">Có nguồn</span> = lấy từ chuẩn đã công bố (RULA).{' '}
             <span className="text-amber-300">Ngưỡng kỹ thuật</span> = nhóm tự chọn, cần kiểm chứng bằng thí nghiệm. Rê
             chuột lên nhãn để xem nguồn.
           </p>

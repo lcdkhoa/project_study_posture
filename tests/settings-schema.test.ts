@@ -5,6 +5,7 @@ import {
   SETTINGS_STORAGE_KEY,
   parseStoredSettings,
   sanitizeSettingsPatch,
+  mergeSettings,
 } from '../src/modules/settings/settings-schema.ts';
 
 const baseline = {
@@ -86,4 +87,22 @@ test('sanitizeSettingsPatch: validates camera view, focal ratio and null baselin
   assert.ok(!('cameraView' in patch));
   assert.equal(patch.cameraFocalRatio, null);
   assert.deepEqual(patch.personalBaselines, { front: null });
+});
+
+test('mergeSettings: { side: null } keeps the front baseline and thresholds merge per key', () => {
+  const sideBaseline = { ...baseline, view: 'side', neckAngleDeg: 1, trunkAngleDeg: 2 };
+  const current = {
+    ...DEFAULT_SETTINGS,
+    personalBaselines: { front: baseline, side: sideBaseline },
+  } as unknown as typeof DEFAULT_SETTINGS;
+  const next = mergeSettings(current, {
+    personalBaselines: { side: null },
+    thresholds: { maxHeadTiltDeg: 12 } as typeof DEFAULT_SETTINGS.thresholds,
+  });
+  assert.deepEqual(next.personalBaselines.front, baseline);
+  assert.equal(next.personalBaselines.side, null);
+  assert.equal(next.thresholds.maxHeadTiltDeg, 12);
+  assert.equal(next.thresholds.maxShoulderAngle, DEFAULT_SETTINGS.thresholds.maxShoulderAngle);
+  // The input is not mutated
+  assert.deepEqual(current.personalBaselines.side, sideBaseline);
 });

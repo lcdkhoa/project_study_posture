@@ -80,7 +80,7 @@
   <div class="card">
     <h3><span class="tag t-warn">Cần kiểm tra thêm</span>MediaPipe Iris: đo khoảng cách bằng mống mắt</h3>
     <p>Google Research, 08/2020. Theo bài blog, mô hình ước lượng được khoảng cách từ camera đến người với sai số tương đối dưới 10%, không cần cảm biến độ sâu. Tài liệu MediaPipe giải thích phương pháp dựa trên đường kính ngang mống mắt người, gần như cố định ở khoảng <strong>11,7 mm (±0,5 mm)</strong>. Con số 11,7 mm mới chỉ thấy trong bản sao tài liệu, chưa thấy trực tiếp trên blog.</p>
-    <p>Ý nghĩa với dự án: đây là cách duy nhất có cơ sở để đo khoảng cách mắt–màn hình theo <strong>cm thật</strong>, thay cho tỉ lệ % so với lúc hiệu chuẩn.</p>
+    <p>Ý nghĩa với dự án: đây là cách có cơ sở để ước khoảng cách mắt–camera theo <strong>cm</strong>. Ứng dụng dùng tỉ lệ <em>so với lúc hiệu chuẩn</em> (d0 / d) để phát hiện cúi sát vở; số cm chỉ hiển thị tham khảo vì camera đo khoảng cách tới điện thoại, không phải tới vở.</p>
     <p class="cite"><a href="https://research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation/">research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation</a></p>
   </div>
 
@@ -169,8 +169,9 @@
   </div>
 
   <div class="card">
-    <h3><span class="tag t-warn">Cần kiểm tra thêm</span>Khoảng cách đọc dưới khoảng 30 cm và cận thị ở học sinh</h3>
-    <p>Tìm qua công cụ tìm kiếm (chưa mở được trang tóm tắt để đối chiếu từng chi tiết). Một tổng quan hệ thống năm 2021 về nhìn gần và cận thị cho biết nhiều nghiên cứu xem khoảng cách làm việc dưới khoảng 30 cm và nhìn gần liên tục trên 30 phút là yếu tố nguy cơ; cũng nhận xét cần đo hành vi nhìn gần khách quan hơn. Một nghiên cứu ở học sinh Úc (2008) ghi nhận đọc gần dưới 30 cm đi kèm khúc xạ cận hơn. Một số nghiên cứu khác cho thấy mối liên quan yếu đi khi loại trừ trẻ cận thị chưa được chỉnh kính, và nhiều số liệu khoảng cách do phụ huynh khai báo.</p>
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Khoảng cách đọc dưới 30 cm và cận thị ở học sinh</h3>
+    <p>Gajjar S., Ostrin L.A. <em>A systematic review of near work and myopia: measurement, relationships, mechanisms and clinical corollaries.</em> Acta Ophthalmologica 2022;100(4):376–387 (đăng trực tuyến 2021). PMID 34622560. Tổng quan cho biết khoảng cách làm việc ngắn (dưới 30 cm) và nhìn gần liên tục (trên 30 phút) là các yếu tố nguy cơ.</p>
+    <p>Ip J.M., Saw S.M., Rose K.A., Morgan I.G., Kifley A., Wang J.J., Mitchell P. <em>Role of near work in myopia: findings in a sample of Australian school children.</em> Invest Ophthalmol Vis Sci 2008;49(7). PMID 18579757. Khoảng cách đọc gần (dưới 30 cm) đi kèm khúc xạ cận hơn; số liệu thu bằng bảng hỏi.</p>
     <p><strong>Kết luận cho dự án:</strong> các nguồn đều là nghiên cứu quan sát về mối liên quan, không có tiêu chuẩn nào nêu ngưỡng khoảng cách <em>tương đối so với lúc ngồi thẳng</em>. Mốc 125% (còn 80% khoảng cách lúc hiệu chuẩn) vì vậy do nhóm tự chọn, cần thực nghiệm. Ứng dụng chỉ nhắc ngồi xa vở, không chẩn đoán cận thị.</p>
     <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/34622560/">PubMed 34622560 (tổng quan hệ thống 2021)</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/18579757/">PubMed 18579757 (học sinh Úc, 2008)</a></p>
   </div>
@@ -252,7 +253,7 @@
     <tr><th>Số đo</th><th>Camera</th><th>Công thức</th><th>Ngưỡng mặc định</th></tr>
     <tr><td>Cúi cổ</td><td>Bên hông</td><td>Góc đường vai→tai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn (ý tưởng của CVA). Chấm điểm theo thang cổ của RULA.</td><td><span class="tag t-ok">RULA</span> cúi thêm &gt; 20°</td></tr>
     <tr><td>Gập thân</td><td>Bên hông</td><td>Góc đường hông→vai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-ok">RULA/REBA</span> &gt; 20°</td></tr>
-    <tr><td>Khoảng cách mắt</td><td>Chính diện</td><td><code>d = f × 11,7 mm / đường kính mống mắt (px)</code>. Tiêu cự f hiệu chỉnh một lần bằng thước. Khi không thấy mắt: <code>d = d0 × w0 / w</code> (camera lỗ kim).</td><td><span class="tag t-ok">OSHA</span> ≥ 50 cm</td></tr>
+    <tr><td>Cúi sát vở</td><td>Chính diện</td><td>Tỉ lệ so với lúc hiệu chuẩn: <code>d0 / d</code> theo mống mắt (<code>d = f × 11,7 mm / đường kính mống mắt (px)</code>, tiêu cự f hiệu chỉnh một lần bằng thước), hoặc <code>w / w0</code> theo cỡ vai khi không thấy mắt. Số cm chỉ để tham khảo, không dùng làm ngưỡng. Hạ đầu so với vai cũng được báo là "Cúi sát vở".</td><td><span class="tag t-warn">Kỹ thuật</span> &gt; 125%</td></tr>
     <tr><td>Lệch vai, nghiêng đầu</td><td>Chính diện</td><td>Góc đường nối hai vai / hai tai so với phương ngang, tính trên tọa độ đã nhân tỉ lệ khung hình (bản cũ bỏ sót bước này nên góc bị sai trên ảnh 16:9), trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-warn">Kỹ thuật</span> 8° / 10°</td></tr>
     <tr><td>Cúi đầu (tương đối)</td><td>Chính diện</td><td>Độ cao mũi trên vai so với lúc hiệu chuẩn (%).</td><td><span class="tag t-warn">Kỹ thuật</span> &lt; 85%</td></tr>
     <tr><td>Lớp học</td><td>Chính diện</td><td>Bỏ hằng số 0,54. Mỗi học sinh được so với mốc tư thế của chính mình, ghi lúc giáo viên bấm "Ghi mốc cả lớp".</td><td>như trên</td></tr>

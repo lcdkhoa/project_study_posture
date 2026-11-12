@@ -32,7 +32,7 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
   },
   maxProximityRatio: {
     basis: 'engineering',
-    note: 'Cúi sát vở: tỉ lệ cỡ mặt so với lúc hiệu chuẩn (theo mống mắt, hoặc cỡ vai khi chưa có). Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc ngồi thẳng. Camera đo khoảng cách tới điện thoại chứ không phải tới vở nên chỉ so sánh với lúc hiệu chuẩn. Các nghiên cứu cận thị học đường (tổng quan 2021, PubMed 34622560; học sinh Úc 2008, PubMed 18579757) chỉ nêu mối liên quan với đọc gần dưới khoảng 30 cm, không có chuẩn nào cho khoảng cách tương đối: nhóm tự chọn, cần thực nghiệm.',
+    note: 'Cúi sát vở: tỉ lệ cỡ mặt so với lúc hiệu chuẩn (theo mống mắt, hoặc cỡ vai khi chưa có). Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc ngồi thẳng. Camera đo khoảng cách tới điện thoại chứ không phải tới vở nên chỉ so sánh với lúc hiệu chuẩn. Các nghiên cứu cận thị học đường (Gajjar & Ostrin 2022, PMID 34622560; Ip và cs. 2008, PMID 18579757, số liệu bảng hỏi) chỉ nêu mối liên quan với đọc gần dưới 30 cm, không có chuẩn nào cho khoảng cách tương đối: nhóm tự chọn, cần thực nghiệm.',
   },
   maxShoulderAngle: {
     basis: 'engineering',

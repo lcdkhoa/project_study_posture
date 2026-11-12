@@ -1,5 +1,5 @@
 import type { PostureBaseline } from '../types/posture.types.ts';
-import type { SystemSettings } from '../../settings/settings-schema.ts';
+import type { SavedBaseline, SystemSettings } from '../../settings/settings-schema.ts';
 import type { CameraView } from '../../vision/types/vision.types.ts';
 
 export const DEFAULT_BASELINE: PostureBaseline = {
@@ -24,4 +24,14 @@ export function selectBaseline(
   const sameCamera = !entry?.cameraDeviceId || !activeDeviceId || entry.cameraDeviceId === activeDeviceId;
   if (entry && sameCamera) return { calibrated: true, ...entry };
   return { ...DEFAULT_BASELINE, view };
+}
+
+/**
+ * A baseline's eye distance in cm was computed with the focal ratio in effect at calibration.
+ * When the ruler step changes that ratio, the stored cm must move with it, or the iris ratio
+ * against live readings would be off by old/new and give a false "too close".
+ */
+export function rescaleEyeDistance(baseline: SavedBaseline, oldFocalRatio: number, newFocalRatio: number): SavedBaseline {
+  if (baseline.eyeDistanceCm === undefined || !(oldFocalRatio > 0) || !(newFocalRatio > 0)) return baseline;
+  return { ...baseline, eyeDistanceCm: (baseline.eyeDistanceCm * newFocalRatio) / oldFocalRatio };
 }

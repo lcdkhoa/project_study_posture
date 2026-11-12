@@ -17,7 +17,7 @@ import {
   focalLengthFromFov,
   focalLengthFromKnownDistance,
 } from '@/modules/vision/services/iris-distance.ts';
-import { selectBaseline } from '@/modules/posture/services/baseline-store.ts';
+import { selectBaseline, rescaleEyeDistance } from '@/modules/posture/services/baseline-store.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { EMPTY_EVALUATION } from '@/modules/posture/services/posture-evaluator-core.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
@@ -176,11 +176,21 @@ export default function LiveMonitoringPage() {
     setView(settings.cameraView);
   }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setView]);
 
+  const cameraKeyRef = useRef<string | null>(null);
   // Reuse the saved calibration of this camera placement and camera: no need to calibrate every time
   useEffect(() => {
     if (!settingsLoaded) return;
     setBaseline(selectBaseline(settings.personalBaselines, view, activeDeviceId));
-  }, [settingsLoaded, view, activeDeviceId, settings.personalBaselines, setBaseline]);
+
+    // Tell the student once per camera change that the saved posture belongs to another camera
+    const key = `${view}:${activeDeviceId ?? ''}`;
+    if (cameraKeyRef.current === key) return;
+    cameraKeyRef.current = key;
+    const saved = settings.personalBaselines[view];
+    if (saved?.cameraDeviceId && activeDeviceId && saved.cameraDeviceId !== activeDeviceId) {
+      addLog('Đã đổi camera, hãy hiệu chuẩn lại tư thế.', 'info');
+    }
+  }, [settingsLoaded, view, activeDeviceId, settings.personalBaselines, setBaseline, addLog]);
 
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);
@@ -223,11 +233,19 @@ export default function LiveMonitoringPage() {
       const irisPx = lastIrisPxRef.current;
       const width = videoRef.current?.videoWidth;
       if (irisPx === undefined || !width) return false;
-      updateSettings({ cameraFocalRatio: focalLengthFromKnownDistance(irisPx, knownDistanceCm) / width });
+      const newRatio = focalLengthFromKnownDistance(irisPx, knownDistanceCm) / width;
+      // The saved front baseline stored its cm with the old focal ratio: rescale it with the new one
+      const oldRatio = settings.cameraFocalRatio ?? focalLengthFromFov(width) / width;
+      const saved = settings.personalBaselines.front;
+      const fitsCamera = !!saved && (!saved.cameraDeviceId || !activeDeviceId || saved.cameraDeviceId === activeDeviceId);
+      updateSettings({
+        cameraFocalRatio: newRatio,
+        ...(saved && fitsCamera ? { personalBaselines: { front: rescaleEyeDistance(saved, oldRatio, newRatio) } } : {}),
+      });
       addLog(`Đã hiệu chỉnh khoảng cách camera theo thước: ${knownDistanceCm} cm.`, 'success');
       return true;
     },
-    [updateSettings, addLog, videoRef]
+    [updateSettings, addLog, videoRef, settings.cameraFocalRatio, settings.personalBaselines.front, activeDeviceId]
   );
 
   const handleToggleMirror = useCallback(() => {
