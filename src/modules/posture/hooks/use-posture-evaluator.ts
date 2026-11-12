@@ -39,6 +39,15 @@ import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
 // Praise at most this often so it never becomes noise
 const GOOD_JOB_COOLDOWN_MS = 20000;
 
+/** Short buzz with each alert (Android); skipped where unsupported (iPhone, laptops). */
+function vibrateOnAlert(): void {
+  try {
+    navigator.vibrate?.(200);
+  } catch {
+    // Some browsers throw instead of ignoring the call (e.g. inside a cross-origin frame)
+  }
+}
+
 interface AudioOptions {
   soundEnabled: boolean;
   speechEnabled: boolean;
@@ -212,11 +221,12 @@ export function usePostureEvaluator(initialOptions?: {
 
         if (res.isConfirmedViolation) {
           const { clip, text } = pickAlertClip('personal', res.violationKinds);
-          defaultAlertSynthesizer.triggerFeedback(text, {
+          const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
           });
+          if (alerted) vibrateOnAlert();
         } else if (wasConfirmedRef.current && !res.hasViolation && res.annotatedPoses.length > 0) {
           // The student fixed their posture after an alert: encourage them
           const now = performance.now();
@@ -246,11 +256,12 @@ export function usePostureEvaluator(initialOptions?: {
         const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
         if (res.isConfirmedViolation && firstViolator) {
           const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId);
-          defaultAlertSynthesizer.triggerFeedback(text, {
+          const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
           });
+          if (alerted) vibrateOnAlert();
         }
       }
 

@@ -11,15 +11,41 @@ body {
   color: var(--foreground);
   background: var(--background);
   font-family: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  min-height: 100vh;
+  /* dvh: 100vh is taller than the visible area on phones and would make the page scroll */
+  min-height: 100dvh;
 }
 
-.mirror-canvas {
-  transform: scaleX(-1);
+/* Settings sheet: slides up from the bottom on phones, in from the right on laptops */
+.settings-sheet::backdrop {
+  background: rgb(2 6 23 / 0.6);
 }
 
-.danger-ring {
-  animation: pulse-danger 1.5s infinite;
+.settings-sheet[open] {
+  animation: sheet-up 0.2s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-left {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@media (min-width: 1024px) {
+  .settings-sheet[open] {
+    animation-name: sheet-left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-sheet[open] {
+    animation: none;
+  }
 }
 
 /* Custom scrollbars for telemetry and log panels */

@@ -71,6 +71,12 @@ test('parseStoredSettings: the old minEyeDistanceCm key is dropped', () => {
   assert.equal(s.thresholds.maxProximityRatio, 130);
 });
 
+test('parseStoredSettings: the old largeView key is dropped', () => {
+  const s = parseStoredSettings(JSON.stringify({ largeView: true, mirrorCamera: false }));
+  assert.ok(!('largeView' in s));
+  assert.equal(s.mirrorCamera, false);
+});
+
 test('sanitizeSettingsPatch: drops unknown keys and invalid values', () => {
   const patch = sanitizeSettingsPatch({ alertVolume: 7, hacked: true, cameraFacing: 'sideways', thresholds: { maxShoulderAngle: 'x' } });
   assert.equal(patch.alertVolume, 1);

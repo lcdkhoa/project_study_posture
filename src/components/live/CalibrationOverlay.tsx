@@ -20,12 +20,12 @@ interface CalibrationOverlayProps {
   onSkipCountdown: () => void;
 }
 
-const buttonClass = 'min-h-[44px] px-4 rounded-lg text-sm font-semibold';
+const buttonClass = 'min-h-[44px] px-4 rounded-lg text-base font-semibold';
 
 /**
- * Guided calibration UI drawn over the live video, so the student can see
- * themselves while getting into position. Every step is also spoken, so the
- * text is large enough to read from the seat.
+ * Guided calibration instructions at the top of the screen, over the live video, so the
+ * student can see themselves while getting into position. Every step is also spoken, so
+ * the text is large enough to read from the seat.
  */
 export function CalibrationOverlay({
   calibration,
@@ -37,11 +37,6 @@ export function CalibrationOverlay({
 }: CalibrationOverlayProps) {
   const { phase, issue, failure, restarts, view, advisory, levelChecked } = calibration;
   if (phase === 'idle') return null;
-
-  const showGuide = phase === 'positioning' || phase === 'sampling';
-  const showCount = phase === 'countdown' || phase === 'sampling';
-  const guideColor =
-    phase === 'sampling' ? 'border-emerald-400' : issue ? 'border-amber-400' : 'border-emerald-400/80';
 
   let tone = 'bg-indigo-950/90 border-indigo-500/60 text-indigo-100';
   let title = '';
@@ -81,6 +76,54 @@ export function CalibrationOverlay({
   }
 
   return (
+    <div className={`absolute top-[max(1rem,env(safe-area-inset-top))] left-3 right-3 z-30 px-4 py-3 rounded-xl backdrop-blur-md border ${tone}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <div className="font-bold text-lg uppercase tracking-wider">{title}</div>
+          <div className="text-base opacity-95 mt-0.5">{body}</div>
+          {isGuidanceMuted && phase !== 'done' && (
+            <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật giọng nói và âm lượng để nghe hướng dẫn</div>
+          )}
+        </div>
+        <div className="flex gap-2 shrink-0">
+          {phase === 'countdown' && (
+            <button type="button" onClick={onSkipCountdown} className={`${buttonClass} bg-white/20 hover:bg-white/30`}>
+              Bỏ qua đếm ngược
+            </button>
+          )}
+          {phase === 'failed' && (
+            <button type="button" onClick={onRetry} className={`${buttonClass} bg-white/15 hover:bg-white/25`}>
+              Thử lại
+            </button>
+          )}
+          {phase !== 'done' && (
+            <button
+              type="button"
+              onClick={onClose}
+              className={`${buttonClass} font-normal bg-white/10 hover:bg-white/20`}
+              title="Dừng hiệu chuẩn, giữ tư thế chuẩn cũ"
+            >
+              {phase === 'failed' ? 'Đóng' : 'Hủy'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Where to sit and the big countdown. Drawn inside the box that has the camera's own
+ * shape, so the guide lines up with the picture.
+ */
+export function CalibrationGuide({ calibration }: { calibration: CalibrationState }) {
+  const { phase, issue, view } = calibration;
+  const showGuide = phase === 'positioning' || phase === 'sampling';
+  const showCount = phase === 'countdown' || phase === 'sampling';
+  const guideColor =
+    phase === 'sampling' ? 'border-emerald-400' : issue ? 'border-amber-400' : 'border-emerald-400/80';
+
+  return (
     <>
       {showGuide && (
         // Where to sit: head and shoulders (front) or ear, shoulder and hip (side) should fill this box
@@ -100,40 +143,6 @@ export function CalibrationOverlay({
           </div>
         </div>
       )}
-
-      <div className={`absolute top-4 left-4 right-4 z-30 px-4 py-3 rounded-xl backdrop-blur-md border ${tone}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="font-bold text-lg uppercase tracking-wider">{title}</div>
-            <div className="text-base opacity-95 mt-0.5">{body}</div>
-            {isGuidanceMuted && phase !== 'done' && (
-              <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật giọng nói và âm lượng để nghe hướng dẫn</div>
-            )}
-          </div>
-          <div className="flex gap-2 shrink-0">
-            {phase === 'countdown' && (
-              <button type="button" onClick={onSkipCountdown} className={`${buttonClass} bg-white/20 hover:bg-white/30`}>
-                Bỏ qua đếm ngược
-              </button>
-            )}
-            {phase === 'failed' && (
-              <button type="button" onClick={onRetry} className={`${buttonClass} bg-white/15 hover:bg-white/25`}>
-                Thử lại
-              </button>
-            )}
-            {phase !== 'done' && (
-              <button
-                type="button"
-                onClick={onClose}
-                className={`${buttonClass} font-normal bg-white/10 hover:bg-white/20`}
-                title="Dừng hiệu chuẩn, giữ tư thế chuẩn cũ"
-              >
-                {phase === 'failed' ? 'Đóng' : 'Hủy'}
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
     </>
   );
 }

@@ -12,7 +12,6 @@ export interface SystemSettings {
   alertVolume: number;           // Âm lượng cảnh báo (0 - 1)
   cameraFacing: 'user' | 'environment'; // Camera trước / sau
   cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
-  largeView: boolean;            // Bố cục khung camera lớn
   cameraFocalRatios: Record<string, number>; // Tiêu cự / bề rộng ảnh đo bằng thước, theo deviceId (không phụ thuộc độ phân giải)
   personalBaselines: PersonalBaselines; // Tư thế chuẩn đã hiệu chuẩn, mỗi vị trí camera một mốc (chế độ Cá nhân)
 }
@@ -47,7 +46,6 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   mirrorCamera: true,
   alertVolume: 0.8,
   cameraFacing: 'user',
-  largeView: false,
   cameraFocalRatios: {},
   personalBaselines: { front: null, side: null },
 };
@@ -140,7 +138,7 @@ export function sanitizeSettingsPatch(input: unknown): SettingsPatch {
   const volume = clampNumber(raw.alertVolume, 0, 1);
   if (volume !== undefined) patch.alertVolume = volume;
 
-  for (const key of ['soundAlertEnabled', 'speechAlertEnabled', 'mirrorCamera', 'largeView'] as const) {
+  for (const key of ['soundAlertEnabled', 'speechAlertEnabled', 'mirrorCamera'] as const) {
     if (typeof raw[key] === 'boolean') patch[key] = raw[key] as boolean;
   }
   if (raw.cameraFacing === 'user' || raw.cameraFacing === 'environment') {

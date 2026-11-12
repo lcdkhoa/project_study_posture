@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
-import { Header } from '@/components/layout/Header.tsx';
 import { VideoContainer } from '@/components/live/VideoContainer.tsx';
+import { StartScreen } from '@/components/live/StartScreen.tsx';
+import { StatusPill } from '@/components/live/StatusPill.tsx';
+import { SessionChips } from '@/components/live/SessionChips.tsx';
+import { BottomBar } from '@/components/live/BottomBar.tsx';
+import { describeStatus } from '@/components/live/status-text.ts';
+import { SettingsSheet } from '@/components/settings/SettingsSheet.tsx';
 import { PersonalTelemetryPanel } from '@/components/personal/PersonalTelemetryPanel.tsx';
 import { ClassroomMonitorGrid } from '@/components/classroom/ClassroomMonitorGrid.tsx';
-import { SensitivitySliders } from '@/components/controls/SensitivitySliders.tsx';
-import { AudioSettingsPanel } from '@/components/controls/AudioSettingsPanel.tsx';
-import { SessionStatsPanel } from '@/components/analytics/SessionStatsPanel.tsx';
 
 import { useCameraStream } from '@/modules/vision/hooks/use-camera-stream.ts';
 import { listCameraOptions } from '@/modules/vision/services/camera-labels.ts';
@@ -508,114 +510,128 @@ export default function LiveMonitoringPage() {
     rollRef,
   ]);
 
-  // Status text for Header
-  let statusText = 'Chưa bật Camera';
-  if (isLoadingAi) statusText = 'Đang nạp AI WASM...';
-  else if (isCameraRunning && isAiLoaded) statusText = isPaused ? 'Đang tạm dừng' : 'AI Đang Giám Sát';
-  else if (cameraError || aiError) statusText = 'Lỗi Khởi Động';
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const isCalibrated = baseline.calibrated && baseline.view === view;
+  const status = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused });
+  // While building up to an alert, show how long the deviation has lasted (personal mode)
+  const violationSeconds =
+    !isPaused && mode === 'personal' && lastResult.hasViolation ? lastResult.violationDuration : undefined;
+  const showCalibration = calibration.phase !== 'idle';
 
-  const isLargeView = settings.largeView;
+  const measurements =
+    mode === 'personal' ? (
+      <PersonalTelemetryPanel
+        evalResult={lastResult}
+        baseline={baseline}
+        thresholds={thresholds}
+        view={view}
+        focalCalibrated={cameraFocalRatio !== undefined}
+      />
+    ) : (
+      <ClassroomMonitorGrid evalResult={lastResult} isCalibrating={isClassroomCalibrating} />
+    );
+
+  const barProps = {
+    mode,
+    isCalibrated,
+    isCalibrating,
+    isClassroomCalibrating,
+    isPaused,
+    onStartCalibration: handleStartCalibration,
+    onStartClassroomCalibration: handleStartClassroomCalibration,
+    onTogglePause: handleTogglePause,
+    onOpenSettings: () => setIsSettingsOpen(true),
+  };
+
+  const chips = (
+    <SessionChips
+      clockFormatted={clockFormatted}
+      goodPosturePercentage={goodPosturePercentage}
+      alertCount={stats.alertCount}
+    />
+  );
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
-      <Header
-        mode={mode}
-        onModeChange={handleModeChange}
-        statusText={statusText}
-        isAiRunning={isCameraRunning && isAiLoaded && !isPaused}
-        soundEnabled={soundEnabled}
-        onToggleSound={(v) => updateSettings({ soundAlertEnabled: v })}
-        speechEnabled={speechEnabled}
-        onToggleSpeech={(v) => updateSettings({ speechAlertEnabled: v })}
-      />
+    // Phone: the camera fills the screen with controls on top. Laptop (lg): camera left, status column right
+    <div className="h-[100dvh] w-full overflow-hidden bg-black lg:grid lg:grid-cols-[1fr_380px] lg:bg-slate-950">
+      {isCameraRunning && <h1 className="sr-only">AI Posture Guard</h1>}
 
-      <main
-        className={`flex-1 w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-6 ${
-          isLargeView ? 'max-w-[1800px]' : 'max-w-7xl'
-        }`}
-      >
-        {/* Camera, Canvas & Controls */}
-        <div className={`${isLargeView ? 'lg:col-span-12' : 'lg:col-span-7'} flex flex-col gap-4`}>
+      <main className="relative h-[100dvh] min-w-0 lg:p-4">
+        <div className="relative h-full w-full overflow-hidden lg:rounded-2xl lg:border lg:border-slate-800">
           <VideoContainer
             videoRef={videoRef}
             canvasRef={canvasRef}
             isActive={isCameraRunning}
-            isPaused={isPaused}
-            onTogglePause={handleTogglePause}
-            isLoadingAi={isLoadingAi}
             isMirrored={isMirrored}
-            mode={mode}
-            view={view}
+            isDanger={!isPaused && lastResult.isConfirmedViolation}
+            videoAspect={cameraResolution}
             calibration={calibration}
             calibrationRollDeg={calibrationRollDeg}
             isGuidanceMuted={settings.alertVolume === 0 || !speechEnabled}
-            isCalibrated={baseline.calibrated && baseline.view === view}
+            onRetryCalibration={handleStartCalibration}
             onCancelCalibration={cancelCalibration}
             onSkipCountdown={skipCountdown}
-            evalResult={lastResult}
-            delaySeconds={delaySeconds}
-            cameraFacing={cameraPrefs.facing}
-            cameraOptions={cameraOptions}
-            activeDeviceId={activeDeviceId}
-            isLargeView={isLargeView}
-            videoAspect={cameraResolution}
-            errorText={cameraError || aiError}
-            onStartCamera={handleStart}
-            onStartCalibration={handleStartCalibration}
-            onViewChange={handleViewChange}
-            isClassroomCalibrating={isClassroomCalibrating}
-            onStartClassroomCalibration={handleStartClassroomCalibration}
-            onToggleMirror={handleToggleMirror}
-            onSwitchFacing={handleSwitchFacing}
-            onSelectDevice={handleSelectDevice}
-            onToggleLargeView={() => updateSettings({ largeView: !isLargeView })}
-            onResetStats={resetStats}
-            onDelayChange={handleDelayChange}
           />
-        </div>
 
-        {/* Telemetry, Sliders & Session Stats */}
-        <div
-          className={
-            isLargeView
-              ? 'lg:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start'
-              : 'lg:col-span-5 flex flex-col gap-4'
-          }
-        >
-          {mode === 'personal' ? (
-            <PersonalTelemetryPanel
-              evalResult={lastResult}
-              baseline={baseline}
-              thresholds={thresholds}
-              view={view}
-              focalCalibrated={cameraFocalRatio !== undefined}
-              canMeasureIris={isIrisAvailable}
-              onCalibrateFocal={handleCalibrateFocal}
-            />
-          ) : (
-            <ClassroomMonitorGrid evalResult={lastResult} isCalibrating={isClassroomCalibrating} />
+          {/* Phone overlays; the calibration panel takes the status pill's place */}
+          {isCameraRunning && !showCalibration && (
+            <div className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 lg:hidden">
+              <StatusPill status={status} violationSeconds={violationSeconds} />
+            </div>
           )}
-
-          <SessionStatsPanel
-            stats={stats}
-            clockFormatted={clockFormatted}
-            goodPosturePercentage={goodPosturePercentage}
-            logs={logs}
-          />
-
-          <SensitivitySliders
-            thresholds={thresholds}
-            onThresholdsChange={handleThresholdsChange}
-          />
-
-          <AudioSettingsPanel
-            volume={settings.alertVolume}
-            soundEnabled={soundEnabled}
-            speechEnabled={speechEnabled}
-            onVolumeChange={(v) => updateSettings({ alertVolume: v })}
-          />
+          {isCameraRunning && (
+            <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 lg:hidden">
+              {chips}
+              <BottomBar variant="bar" {...barProps} />
+            </div>
+          )}
         </div>
       </main>
+
+      {/* Only the readings scroll; status and buttons always stay in view */}
+      <aside className="hidden h-[100dvh] min-w-0 flex-col gap-4 py-4 pr-4 lg:flex" aria-label="Trạng thái">
+        <StatusPill status={status} violationSeconds={violationSeconds} />
+        {chips}
+        <div className="min-h-0 flex-1 overflow-y-auto">{measurements}</div>
+        <BottomBar variant="row" {...barProps} />
+      </aside>
+
+      {!isCameraRunning && (
+        <StartScreen isLoading={isLoadingAi} errorText={cameraError || aiError} onStart={handleStart} />
+      )}
+
+      <SettingsSheet
+        open={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        mode={mode}
+        onModeChange={handleModeChange}
+        view={view}
+        onViewChange={handleViewChange}
+        isCalibrating={isCalibrating}
+        cameraOptions={cameraOptions}
+        activeDeviceId={activeDeviceId}
+        onSelectDevice={handleSelectDevice}
+        cameraFacing={cameraPrefs.facing}
+        onSwitchFacing={handleSwitchFacing}
+        isMirrored={isMirrored}
+        onToggleMirror={handleToggleMirror}
+        delaySeconds={delaySeconds}
+        onDelayChange={handleDelayChange}
+        soundEnabled={soundEnabled}
+        onToggleSound={(v) => updateSettings({ soundAlertEnabled: v })}
+        speechEnabled={speechEnabled}
+        onToggleSpeech={(v) => updateSettings({ speechAlertEnabled: v })}
+        volume={settings.alertVolume}
+        onVolumeChange={(v) => updateSettings({ alertVolume: v })}
+        thresholds={thresholds}
+        onThresholdsChange={handleThresholdsChange}
+        measurements={measurements}
+        focalCalibrated={cameraFocalRatio !== undefined}
+        canMeasureIris={isIrisAvailable}
+        onCalibrateFocal={handleCalibrateFocal}
+        logs={logs}
+        onResetStats={resetStats}
+      />
     </div>
   );
 }
