@@ -1,11 +1,21 @@
 // Hand-written service worker: lets the app open and run offline.
 // Bump the number when the caching strategy changes so old caches are dropped.
 const CACHE = 'posture-guard-v1';
-const PRECACHE = ['/', '/manifest.webmanifest', '/icons/icon-192.png'];
+const SHELL = '/'; // install fails without it
+const PRECACHE_OPTIONAL = ['/manifest.webmanifest', '/icons/icon-192.png'];
 const CACHE_FIRST_PREFIXES = ['/_next/static/', '/models/', '/mediapipe/', '/audio/', '/icons/'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then(async (cache) => {
+        await cache.add(SHELL);
+        // Best effort: one missing file must not fail the whole install
+        await Promise.all(PRECACHE_OPTIONAL.map((u) => cache.add(u).catch(() => {})));
+      })
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -25,10 +35,26 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin) return;
 
   if (request.mode === 'navigate') {
-    // Network first so a new deploy shows up; offline falls back to the cached shell
-    event.respondWith(fetch(request).catch(() => caches.match('/')));
+    // Network first so a new deploy shows up; offline falls back to the cached shell.
+    // A fresh 200 for '/' replaces the cached shell so offline launches never go stale.
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.status === 200 && url.pathname === SHELL) {
+            const copy = response.clone();
+            event.waitUntil(
+              caches.open(CACHE).then((cache) => cache.put(SHELL, copy)).catch(() => {}),
+            );
+          }
+          return response;
+        })
+        .catch(() => caches.match(SHELL)),
+    );
     return;
   }
+
+  // Range requests (audio/video seeking) go straight to the network: a 206 cannot be cached
+  if (request.headers.has('range')) return;
 
   if (CACHE_FIRST_PREFIXES.some((p) => url.pathname.startsWith(p))) {
     event.respondWith(
@@ -36,9 +62,12 @@ self.addEventListener('fetch', (event) => {
         (hit) =>
           hit ||
           fetch(request).then((response) => {
-            if (response.ok) {
+            // Only complete same-origin responses are stored
+            if (response.status === 200 && response.type === 'basic') {
               const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy));
+              event.waitUntil(
+                caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {}),
+              );
             }
             return response;
           }),
