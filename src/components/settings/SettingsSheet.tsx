@@ -22,6 +22,7 @@ interface SettingsSheetProps {
   onViewChange: (view: CameraView) => void;
   isCalibrating: boolean;
   // Camera
+  isCameraRunning: boolean; // Off: the device list is unknown and switching only changes the saved choice
   cameraOptions: CameraOption[];
   activeDeviceId?: string;
   onSelectDevice: (deviceId: string) => void;
@@ -174,15 +175,21 @@ export function SettingsSheet(props: SettingsSheetProps) {
 
           <Section title="Camera">
             <div className="space-y-2 text-sm">
-              {props.cameraOptions.length > 1 && (
-                <CameraPicker options={props.cameraOptions} activeDeviceId={props.activeDeviceId} onSelect={props.onSelectDevice} />
+              {!props.isCameraRunning ? (
+                <p className="text-slate-400">Bật camera để thấy danh sách camera.</p>
+              ) : (
+                props.cameraOptions.length > 1 && (
+                  <CameraPicker options={props.cameraOptions} activeDeviceId={props.activeDeviceId} onSelect={props.onSelectDevice} />
+                )
               )}
               <button
                 type="button"
                 onClick={props.onSwitchFacing}
                 className="flex min-h-[48px] w-full items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
               >
-                🔄 Đổi sang {props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}
+                {props.isCameraRunning
+                  ? `🔄 Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
+                  : `🔄 Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
               </button>
               <Toggle label="🪞 Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
             </div>

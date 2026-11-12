@@ -8,7 +8,13 @@ import type { AnnotatedPose } from '../src/modules/vision/types/vision.types.ts'
 // The status text only checks whether someone is in frame, not the pose itself
 const someone = [{} as AnnotatedPose];
 
-const base = { mode: 'personal' as const, view: 'front' as const, isCalibrated: true, isPaused: false };
+const base = {
+  mode: 'personal' as const,
+  view: 'front' as const,
+  isCalibrated: true,
+  isPaused: false,
+  isCalibrating: false,
+};
 
 function result(patch: Partial<EvaluationResult>): EvaluationResult {
   return { ...EMPTY_EVALUATION, annotatedPoses: someone, ...patch };
@@ -73,4 +79,28 @@ test('a good posture is ok', () => {
   const s = describeStatus({ ...base, evalResult: result({}) });
   assert.equal(s.tone, 'ok');
   assert.match(s.title, /TƯ THẾ CHUẨN/);
+});
+
+test('a confirmed violation without reasons still says what to do', () => {
+  const s = describeStatus({ ...base, evalResult: result({ hasViolation: true, isConfirmedViolation: true }) });
+  assert.equal(s.tone, 'danger');
+  assert.equal(s.detail, 'Hãy chỉnh lại tư thế ngồi!');
+});
+
+test('the side camera setup hint talks about neck and trunk angles', () => {
+  const s = describeStatus({ ...base, view: 'side', isCalibrated: false, evalResult: result({}) });
+  assert.equal(s.tone, 'setup');
+  assert.match(s.detail, /góc cúi cổ và gập người/);
+});
+
+test('during calibration the status only points at the on-screen guidance', () => {
+  // The evaluator returns an empty result while calibrating: no "not calibrated" or "nobody here" message
+  for (const evalResult of [EMPTY_EVALUATION, result({})]) {
+    for (const isCalibrated of [false, true]) {
+      const s = describeStatus({ ...base, isCalibrating: true, isCalibrated, evalResult });
+      assert.equal(s.tone, 'setup');
+      assert.equal(s.title, 'ĐANG HIỆU CHUẨN');
+      assert.equal(s.detail, 'Làm theo hướng dẫn trên màn hình');
+    }
+  }
 });

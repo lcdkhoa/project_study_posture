@@ -110,6 +110,8 @@ export function BottomBar({
         label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
         caption="Dừng đo và cảnh báo khi em nghỉ giải lao. Camera vẫn mở"
         onClick={onTogglePause}
+        // Pausing mid-calibration would freeze the spoken guidance; cancel the calibration instead
+        disabled={isCalibrating}
       />
       <Action variant={variant} icon="⚙️" label="Cài đặt" caption="Chế độ, camera, cảnh báo" onClick={onOpenSettings} />
     </>

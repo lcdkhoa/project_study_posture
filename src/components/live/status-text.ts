@@ -9,6 +9,8 @@ export interface StatusInput {
   view: CameraView;
   isCalibrated: boolean;
   isPaused: boolean;
+  // Personal calibration running: the evaluator returns empty results meanwhile
+  isCalibrating: boolean;
 }
 
 export interface StatusText {
@@ -20,9 +22,9 @@ export interface StatusText {
 
 /**
  * The one-line status shown above the camera: what the student should know right now.
- * Order matters: paused, nobody in frame, confirmed alert, warning, not calibrated, fine.
+ * Order matters: paused, calibrating, nobody in frame, confirmed alert, warning, not calibrated, fine.
  */
-export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused }: StatusInput): StatusText {
+export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused, isCalibrating }: StatusInput): StatusText {
   const personal = mode === 'personal';
 
   if (isPaused) {
@@ -31,6 +33,15 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused 
       icon: '⏸',
       title: 'Đang tạm dừng',
       detail: 'Máy không đo và không cảnh báo. Bấm Tiếp tục để học tiếp.',
+    };
+  }
+
+  if (isCalibrating) {
+    return {
+      tone: 'setup',
+      icon: '🎯',
+      title: 'ĐANG HIỆU CHUẨN',
+      detail: 'Làm theo hướng dẫn trên màn hình',
     };
   }
 

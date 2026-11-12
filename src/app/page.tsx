@@ -298,6 +298,12 @@ export default function LiveMonitoringPage() {
     }
   }, [switchFacing, updateSettings, addLog]);
 
+  // Camera off (start screen): only the saved choice changes; the next "Bật camera" opens that camera
+  const handleChooseFacing = useCallback(() => {
+    const facing = settings.cameraFacing === 'user' ? 'environment' : 'user';
+    updateSettings({ cameraFacing: facing, cameraDeviceId: '' });
+  }, [settings.cameraFacing, updateSettings]);
+
   const handleSelectDevice = useCallback(
     async (deviceId: string) => {
       const res = await selectDevice(deviceId);
@@ -512,7 +518,7 @@ export default function LiveMonitoringPage() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const isCalibrated = baseline.calibrated && baseline.view === view;
-  const status = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused });
+  const status = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused, isCalibrating });
   // While building up to an alert, show how long the deviation has lasted (personal mode)
   const violationSeconds =
     !isPaused && mode === 'personal' && lastResult.hasViolation ? lastResult.violationDuration : undefined;
@@ -597,7 +603,12 @@ export default function LiveMonitoringPage() {
       </aside>
 
       {!isCameraRunning && (
-        <StartScreen isLoading={isLoadingAi} errorText={cameraError || aiError} onStart={handleStart} />
+        <StartScreen
+          isLoading={isLoadingAi}
+          errorText={cameraError || aiError}
+          onStart={handleStart}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
       )}
 
       <SettingsSheet
@@ -611,8 +622,9 @@ export default function LiveMonitoringPage() {
         cameraOptions={cameraOptions}
         activeDeviceId={activeDeviceId}
         onSelectDevice={handleSelectDevice}
-        cameraFacing={cameraPrefs.facing}
-        onSwitchFacing={handleSwitchFacing}
+        isCameraRunning={isCameraRunning}
+        cameraFacing={isCameraRunning ? cameraPrefs.facing : settings.cameraFacing}
+        onSwitchFacing={isCameraRunning ? handleSwitchFacing : handleChooseFacing}
         isMirrored={isMirrored}
         onToggleMirror={handleToggleMirror}
         delaySeconds={delaySeconds}
