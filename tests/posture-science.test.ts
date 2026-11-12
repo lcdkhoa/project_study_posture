@@ -6,7 +6,9 @@ import {
   exceedsBelow,
   DEFAULT_THRESHOLDS,
   THRESHOLD_SOURCES,
+  CALIBRATION_SOURCES,
 } from '../src/modules/posture/services/posture-science.ts';
+import { DEFAULT_CALIBRATION_CONFIG } from '../src/modules/posture/services/calibration-guide.ts';
 import {
   irisDiameterPx,
   distanceCmFromIris,
@@ -15,7 +17,6 @@ import {
   distanceCmFromScale,
 } from '../src/modules/vision/services/iris-distance.ts';
 import { smoothMetrics, emaAlpha } from '../src/modules/vision/services/metric-smoother.ts';
-import { MeasurementLog } from '../src/modules/analytics/services/measurement-log.ts';
 import type { PoseMetrics } from '../src/modules/vision/types/vision.types.ts';
 
 test('RULA neck bands: 0-10 = 1, 10-20 = 2, > 20 = 3, extension = 4', () => {
@@ -36,6 +37,21 @@ test('every threshold documents its basis', () => {
   }
   assert.equal(THRESHOLD_SOURCES.maxNeckFlexionDeg.basis, 'standard');
   assert.equal(THRESHOLD_SOURCES.minHeadHeightPct.basis, 'engineering');
+});
+
+test('every calibration limit documents its basis as an engineering choice', () => {
+  const keys = Object.keys(CALIBRATION_SOURCES) as (keyof typeof CALIBRATION_SOURCES)[];
+  assert.deepEqual(
+    [...keys].sort(),
+    ['countdownSeconds', 'maxRollDeg', 'maxUprightNeckDeg', 'maxUprightTrunkDeg'],
+  );
+  for (const key of keys) {
+    assert.ok(Number.isFinite(DEFAULT_CALIBRATION_CONFIG[key]), `${key} is a calibration config value`);
+    assert.equal(CALIBRATION_SOURCES[key].basis, 'engineering');
+    assert.ok(CALIBRATION_SOURCES[key].note.includes('Ngưỡng kỹ thuật'), key);
+  }
+  // The side-view angle is not RULA's head-on-trunk flexion and must say so
+  assert.ok(CALIBRATION_SOURCES.maxUprightNeckDeg.note.includes('KHÔNG phải'));
 });
 
 test('hysteresis helpers', () => {
@@ -87,6 +103,7 @@ test('smoothing is frame-rate independent and dampens jitter', () => {
   assert.ok(Math.abs(1 - (1 - a60) ** 2 - a30) < 1e-12);
 
   const base: PoseMetrics = {
+    hasBothShoulders: true,
     shoulderWidth: 0.4,
     shoulderAngleDeg: 0,
     shoulderTiltSignedDeg: 0,
@@ -97,29 +114,4 @@ test('smoothing is frame-rate independent and dampens jitter', () => {
   const spike = { ...base, shoulderTiltSignedDeg: 20 };
   const smoothed = smoothMetrics(base, spike, 1 / 30);
   assert.ok((smoothed.shoulderTiltSignedDeg ?? 0) < 2, 'a one-frame spike is mostly filtered out');
-});
-
-test('measurement log samples at a fixed rate and exports CSV', () => {
-  const log = new MeasurementLog(0.5);
-  const telemetry = {
-    view: 'side' as const,
-    neckFlexionDeg: 12.345,
-    rulaNeckScore: 2 as const,
-    distanceSource: 'none' as const,
-    isTilted: false,
-    isHeadTilted: false,
-    isHeadDropped: false,
-    isNeckFlexed: false,
-    isTrunkFlexed: false,
-    isTooClose: false,
-  };
-  for (let i = 0; i < 60; i++) log.add(1 / 30, telemetry); // 2 seconds
-  assert.equal(log.size, 4);
-  const csv = log.toCsv();
-  assert.ok(csv.startsWith('﻿'));
-  const lines = csv.split('\r\n');
-  assert.equal(lines.length, 5);
-  assert.ok(lines[1].includes('12.35'));
-  log.clear();
-  assert.equal(log.size, 0);
 });

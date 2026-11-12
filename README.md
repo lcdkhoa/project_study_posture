@@ -1,36 +1,35 @@
 # AI Posture Guard
 
-Hệ thống giám sát và cảnh báo tư thế ngồi học cho một học sinh hoặc một nhóm (tối đa 6 em/khung hình).
-AI (MediaPipe Pose) chạy ngay trên máy bằng GPU/WebAssembly, **hình ảnh không gửi đi đâu và không cần internet**.
+Ứng dụng web nhắc em ngồi học đúng tư thế: camera điện thoại hoặc laptop nhìn em ngồi, AI (MediaPipe Pose) chạy
+ngay trên máy và nhắc bằng giọng nói khi em cúi sát vở, lệch vai hoặc cúi người/gập lưng. Không có máy chủ, **hình ảnh và
+dữ liệu không rời khỏi máy**. Ứng dụng chỉ nhắc nhở, không chẩn đoán bệnh.
 
-## Cách dùng trên laptop Windows
+## Dùng thử
 
-### Cách 1 — File .exe (khuyên dùng, không cần cài gì)
+1. Mở link: `<URL Vercel>` (Android 13+ dùng Chrome, iPhone dùng Safari, laptop dùng Chrome/Edge).
+2. **Mở một lần khi có mạng và bật camera.** Lần mở đầu, app tự tải sẵn giao diện và toàn bộ giọng nói; mô hình AI và WASM
+   được lưu khi camera bật lần đầu. Từ lần sau app chạy được cả khi tắt mạng.
 
-1. Tải `AI-Posture-Guard-<version>-portable.exe` (chạy luôn) hoặc `AI Posture Guard Setup <version>.exe` (cài đặt)
-   từ mục **Artifacts** của lần chạy workflow *Build Windows app* trên GitHub Actions.
-2. Mở file. Windows có thể hiện "Windows protected your PC" vì file chưa ký số: bấm **More info → Run anyway**.
-3. Bấm **Bật Camera & Khởi Động AI**. Lần đầu Windows có thể hỏi quyền camera
-   (*Settings → Privacy & security → Camera*).
+### Cài lên màn hình chính
 
-Dữ liệu phiên học lưu tại `%APPDATA%\AI Posture Guard\data`.
+- **Android:** Chrome → ⋮ → **Thêm vào màn hình chính**. Mở app khi có mạng và bật camera một lần là đủ.
+- **iPhone:** Safari → **Chia sẻ** → **Thêm vào MH chính**. Sau đó **mở biểu tượng vừa cài trên màn hình chính khi có
+  mạng và bật camera một lần**: app đã cài trên iPhone có bộ nhớ riêng, không dùng chung với Safari, nên những gì đã
+  tải trong Safari không có sẵn cho app.
+  iPhone dưới iOS 18.4: vào *Cài đặt → Màn hình & Độ sáng → Tự động khóa → Không bao giờ* để màn hình không tắt khi đang theo dõi.
 
-### Cách 2 — Chạy từ mã nguồn
+## Đưa lên Vercel
 
-Cần [Node.js 20+](https://nodejs.org). Bấm đúp `start.bat`: lần đầu cần internet để cài thư viện và build,
-sau đó chạy offline và tự mở trình duyệt tại `http://localhost:3000`. Dữ liệu lưu trong thư mục `data/`.
-
-## Camera và HTTPS
-
-| Cách chạy | Cần HTTPS? |
-| --- | --- |
-| File .exe, hoặc mở `http://localhost:3000` trên chính máy chạy app | Không |
-| Điện thoại mở app qua Wi-Fi bằng `http://192.168.x.x:3000` | Có (trình duyệt chặn camera nếu không có HTTPS) |
+Vercel → **Add New → Project → Import Git Repository** → chọn repo → Framework **Next.js** → giữ mặc định → **Deploy**.
+Mỗi nhánh có một link xem thử riêng. `vercel.json` đã đặt lệnh build `npm run build` và thư mục `out`, để bước
+chuẩn bị WASM (`prebuild`) và bước ghi phiên bản cache cho service worker (`postbuild`) luôn chạy.
+Đổi file trong `public/audio`, `public/models` hoặc nâng MediaPipe → bản build mới tự đổi tên cache, máy người dùng tự tải lại.
 
 ## Giọng nói cảnh báo
 
 Đặt file MP3 vào `public/audio/` theo bảng trong [public/audio/README.md](public/audio/README.md).
-Thiếu file nào thì app đọc bằng giọng tiếng Việt của máy.
+Thiếu file nào thì app đọc bằng giọng tiếng Việt của máy. File `calib-start.mp3` hiện đọc "…Bắt đầu sau năm giây"
+trong khi app đếm ngược 7 giây; có thể thu lại thành "…Bắt đầu sau bảy giây" (xem bảng trong file trên).
 
 ## Lệnh cho lập trình viên
 
@@ -39,9 +38,8 @@ npm install          # cũng chép WASM MediaPipe vào public/mediapipe
 npm run dev          # http://localhost:3000
 npm test             # unit test (node:test)
 npx tsc --noEmit     # kiểm tra kiểu
-npm run build && npm start     # bản production trên localhost
-npm run desktop      # chạy app Electron
-npm run desktop:win  # build .exe Windows vào dist-desktop/
+npm run build        # xuất site tĩnh vào out/
 ```
 
+Biểu tượng app tạo bằng `node scripts/make-icons.mjs` (chạy tay, đã commit PNG).
 Kiến trúc và quy ước code: xem [agent.md](agent.md).

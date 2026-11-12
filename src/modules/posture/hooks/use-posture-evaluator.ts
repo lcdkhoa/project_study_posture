@@ -22,6 +22,8 @@ import {
   IDLE_CALIBRATION,
   DEFAULT_CALIBRATION_CONFIG,
   isCalibrationActive,
+  isCalibrationDisplayChanged,
+  skipCountdown as skipCalibrationCountdown,
   startCalibrationState,
   stepCalibration,
   type CalibrationAdvisory,
@@ -29,20 +31,22 @@ import {
   type CalibrationState,
 } from '../services/calibration-guide.ts';
 import { DEFAULT_THRESHOLDS } from '../services/posture-science.ts';
+import { DEFAULT_BASELINE } from '../services/baseline-store.ts';
 import { smoothMetrics, smoothScalar } from '../../vision/services/metric-smoother.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
 import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
 
-export const DEFAULT_BASELINE: PostureBaseline = {
-  calibrated: false,
-  view: 'front',
-  shoulderWidth: 0.35,
-  neckVerticalRatio: 0.56,
-  tiltOffsetDeg: 0,
-};
-
 // Praise at most this often so it never becomes noise
 const GOOD_JOB_COOLDOWN_MS = 20000;
+
+/** Short buzz with each alert (Android); skipped where unsupported (iPhone, laptops). */
+function vibrateOnAlert(): void {
+  try {
+    navigator.vibrate?.(200);
+  } catch {
+    // Some browsers throw instead of ignoring the call (e.g. inside a cross-origin frame)
+  }
+}
 
 interface AudioOptions {
   soundEnabled: boolean;
@@ -71,7 +75,8 @@ export function usePostureEvaluator(initialOptions?: {
   const [calibration, setCalibration] = useState<CalibrationState>(IDLE_CALIBRATION);
   const callbacksRef = useRef(initialOptions);
   callbacksRef.current = initialOptions;
-  const pendingStartVoiceRef = useRef(false);
+  // Start events wait for the next frame, which knows the audio options
+  const pendingStartEventsRef = useRef<CalibrationEvent[]>([]);
 
   // Mutable timers for frame-rate independent tracking
   const badDurationRef = useRef<number>(0);
@@ -85,15 +90,15 @@ export function usePostureEvaluator(initialOptions?: {
   const eyeDistanceRef = useRef<number | undefined>(undefined);
   const prevTelemetryRef = useRef<PostureTelemetry | undefined>(undefined);
 
-  const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
-
   const updateCalibration = useCallback((next: CalibrationState) => {
+    const prev = calibRef.current;
     calibRef.current = next;
-    setCalibration(next);
+    // Frame-by-frame progress stays in the ref; React only hears about changes the screen shows
+    if (isCalibrationDisplayChanged(prev, next)) setCalibration(next);
   }, []);
 
   const speak = useCallback((clip: keyof typeof ALERT_PHRASES, options: AudioOptions) => {
-    if (options.speechEnabled) defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
+    if (options.speechEnabled) void defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
   }, []);
 
   const resetMeasurements = useCallback(() => {
@@ -106,6 +111,9 @@ export function usePostureEvaluator(initialOptions?: {
     (events: CalibrationEvent[], options: AudioOptions) => {
       for (const ev of events) {
         if (ev.type === 'voice') speak(ev.clip, options);
+        // Ticks guide the calibration (not an alert): heard when either beep or voice is on
+        if (ev.type === 'tick' && (options.soundEnabled || options.speechEnabled)) defaultAlertSynthesizer.playTick();
+        if (ev.type === 'level-ok' && options.soundEnabled) defaultAlertSynthesizer.playBeep();
         if (ev.type === 'completed') {
           setBaseline(ev.baseline);
           resetMeasurements();
@@ -118,15 +126,23 @@ export function usePostureEvaluator(initialOptions?: {
   );
 
   // Calibration action: the instruction voice plays on the next frame (needs audio options)
-  const startCalibration = useCallback(() => {
-    if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
-    const { state } = startCalibrationState(view);
-    pendingStartVoiceRef.current = true;
-    updateCalibration(state);
-  }, [mode, view, updateCalibration]);
+  const startCalibration = useCallback(
+    (hasTiltSensor: boolean) => {
+      if (mode !== 'personal' || isCalibrationActive(calibRef.current)) return;
+      const { state, events } = startCalibrationState(view, hasTiltSensor);
+      pendingStartEventsRef.current = events;
+      updateCalibration(state);
+    },
+    [mode, view, updateCalibration]
+  );
+
+  // A helper is there: no need to wait for the student to walk back
+  const skipCountdown = useCallback(() => {
+    updateCalibration(skipCalibrationCountdown(calibRef.current));
+  }, [updateCalibration]);
 
   const cancelCalibration = useCallback(() => {
-    pendingStartVoiceRef.current = false;
+    pendingStartEventsRef.current = [];
     updateCalibration({ ...IDLE_CALIBRATION, view });
   }, [updateCalibration, view]);
 
@@ -147,6 +163,7 @@ export function usePostureEvaluator(initialOptions?: {
   /**
    * Frame evaluation step called per requestAnimationFrame.
    * `rawEyeDistanceCm` is the live iris measurement (front view), if a face was found.
+   * `rollDeg` is the phone's roll from the tilt sensor, used to level the phone while calibrating.
    */
   const evaluateFrame = useCallback(
     (
@@ -154,20 +171,22 @@ export function usePostureEvaluator(initialOptions?: {
       dt: number,
       isMirrored: boolean,
       options: AudioOptions,
-      rawEyeDistanceCm?: number
+      rawEyeDistanceCm?: number,
+      rollDeg?: number
     ): EvaluationResult => {
       eyeDistanceRef.current = smoothScalar(eyeDistanceRef.current, rawEyeDistanceCm, dt, 0.6);
       const eyeDistanceCm = eyeDistanceRef.current;
       const calib = calibRef.current;
 
       if (mode === 'personal' && calib.phase !== 'idle' && calib.phase !== 'failed') {
-        if (pendingStartVoiceRef.current) {
-          pendingStartVoiceRef.current = false;
-          handleCalibrationEvents(startCalibrationState(calib.view).events, options);
+        if (pendingStartEventsRef.current.length > 0) {
+          const startEvents = pendingStartEventsRef.current;
+          pendingStartEventsRef.current = [];
+          handleCalibrationEvents(startEvents, options);
         }
         const primary = pickPrimaryPose(detectedPoses, calib.view);
         const cfg = { ...DEFAULT_CALIBRATION_CONFIG, asymmetryAdvisoryDeg: thresholds.maxShoulderAngle };
-        const { state, events } = stepCalibration(calib, primary?.metrics, dt, cfg, eyeDistanceCm);
+        const { state, events } = stepCalibration(calib, primary?.metrics, dt, cfg, eyeDistanceCm, rollDeg);
         if (state !== calib) updateCalibration(state);
         handleCalibrationEvents(events, options);
 
@@ -178,7 +197,6 @@ export function usePostureEvaluator(initialOptions?: {
               ? [{ ...primary, isViolating: false, isWarning: !!state.issue, label: 'Đang hiệu chuẩn...' }]
               : [],
           };
-          setLastResult(calibResult);
           return calibResult;
         }
       }
@@ -203,11 +221,12 @@ export function usePostureEvaluator(initialOptions?: {
 
         if (res.isConfirmedViolation) {
           const { clip, text } = pickAlertClip('personal', res.violationKinds);
-          defaultAlertSynthesizer.triggerFeedback(text, {
+          const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
           });
+          if (alerted) vibrateOnAlert();
         } else if (wasConfirmedRef.current && !res.hasViolation && res.annotatedPoses.length > 0) {
           // The student fixed their posture after an alert: encourage them
           const now = performance.now();
@@ -237,15 +256,15 @@ export function usePostureEvaluator(initialOptions?: {
         const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
         if (res.isConfirmedViolation && firstViolator) {
           const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId);
-          defaultAlertSynthesizer.triggerFeedback(text, {
+          const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
           });
+          if (alerted) vibrateOnAlert();
         }
       }
 
-      setLastResult(res);
       return res;
     },
     [mode, view, baseline, thresholds, delaySeconds, handleCalibrationEvents, updateCalibration, speak]
@@ -256,7 +275,6 @@ export function usePostureEvaluator(initialOptions?: {
     classroomRef.current = createClassroomState();
     setIsClassroomCalibrating(false);
     wasConfirmedRef.current = false;
-    setLastResult(EMPTY_EVALUATION);
   }, [resetMeasurements]);
 
   return {
@@ -273,11 +291,11 @@ export function usePostureEvaluator(initialOptions?: {
     calibration,
     isCalibrating: isCalibrationActive(calibration),
     startCalibration,
+    skipCountdown,
     cancelCalibration,
     isClassroomCalibrating,
     startClassroomCalibration,
     evaluateFrame,
     resetEvaluator,
-    lastResult,
   };
 }

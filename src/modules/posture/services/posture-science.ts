@@ -18,7 +18,6 @@ export const DEFAULT_THRESHOLDS: PostureThresholds = {
   minHeadHeightPct: 85,
   maxNeckFlexionDeg: 20,
   maxTrunkFlexionDeg: 20,
-  minEyeDistanceCm: 50,
   maxProximityRatio: 125,
 };
 
@@ -31,13 +30,9 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
     basis: 'standard',
     note: 'RULA/REBA: thân gập 0–20° và 20–60° là hai mức điểm khác nhau; mốc 20° lấy từ thang này.',
   },
-  minEyeDistanceCm: {
-    basis: 'standard',
-    note: 'OSHA Computer Workstations eTool: khoảng cách nhìn màn hình nên từ 50–100 cm.',
-  },
   maxProximityRatio: {
     basis: 'engineering',
-    note: 'Chỉ dùng khi chưa đo được cm. Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc hiệu chuẩn.',
+    note: 'Cúi sát vở: tỉ lệ cỡ mặt so với lúc hiệu chuẩn (theo mống mắt, hoặc cỡ vai khi chưa có). Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc ngồi thẳng. Camera đo khoảng cách tới điện thoại chứ không phải tới vở nên chỉ so sánh với lúc hiệu chuẩn. Các nghiên cứu cận thị học đường (Gajjar & Ostrin 2022, PMID 34622560; Ip và cs. 2008, PMID 18579757, số liệu bảng hỏi) chỉ nêu mối liên quan với đọc gần dưới 30 cm, không có chuẩn nào cho khoảng cách tương đối: nhóm tự chọn, cần thực nghiệm.',
   },
   maxShoulderAngle: {
     basis: 'engineering',
@@ -50,6 +45,32 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
   minHeadHeightPct: {
     basis: 'engineering',
     note: 'Camera chính diện không đổi được sang độ cúi (thiếu chiều sâu). Mốc 85% cần hiệu chỉnh bằng thí nghiệm; muốn đo theo độ, đặt camera nghiêng.',
+  },
+};
+
+/**
+ * Limits used by the guided calibration (values in DEFAULT_CALIBRATION_CONFIG,
+ * calibration-guide.ts). None comes from a standard: all are group-chosen and must be
+ * checked by experiment with real students and phones.
+ */
+export type CalibrationLimitKey = 'maxRollDeg' | 'maxUprightNeckDeg' | 'maxUprightTrunkDeg' | 'countdownSeconds';
+
+export const CALIBRATION_SOURCES: Record<CalibrationLimitKey, ThresholdSource> = {
+  maxRollDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): máy nghiêng 3° chỉ làm đường vai đo được lệch khoảng 3°, nhỏ hơn nhiều so với mốc 8° của lời khuyên lệch vai, và dễ đạt được khi dựa điện thoại vào sách hoặc hộp bút.',
+  },
+  maxUprightNeckDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): góc bên hông là đường vai → tai so với phương thẳng đứng trên ảnh 2D, đã gồm cả độ ngả của thân; KHÔNG phải góc cúi cổ so với thân của RULA nên không so trực tiếp với các mốc RULA. 30° là mức "rõ ràng đang cúi", chừa chỗ cho việc nhìn xuống vở khi vẫn ngồi thẳng; khi ghi vượt mức này thì không nhận làm tư thế chuẩn.',
+  },
+  maxUprightTrunkDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): đường hông → vai so với phương thẳng đứng trên ảnh 2D. 20° mượn biên của mức thân gập 0–20° trong RULA (McAtamney & Corlett, 1993) làm mức "rõ ràng đang gập lưng", không phải ngưỡng ngồi thẳng đã được kiểm chứng.',
+  },
+  countdownSeconds: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): câu hướng dẫn calib-start.mp3 dài khoảng 5,4 giây; đếm ngược 7 giây để câu nói không bị cắt, tiếng bíp đếm chỉ bắt đầu từ giây thứ 5, và em có thời gian đặt máy, về chỗ, ngồi xuống.',
   },
 };
 

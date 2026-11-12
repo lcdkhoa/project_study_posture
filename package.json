@@ -6,15 +6,12 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "node scripts/start-local.mjs",
     "lint": "next lint",
     "test": "node --experimental-strip-types --test tests/**/*.test.ts",
     "postinstall": "node scripts/prepare-assets.mjs",
     "predev": "node scripts/prepare-assets.mjs",
     "prebuild": "node scripts/prepare-assets.mjs",
-    "postbuild": "node scripts/prepare-standalone.mjs",
-    "desktop": "npm run build && electron .",
-    "desktop:win": "npm run build && electron-builder --win"
+    "postbuild": "node scripts/finalize-sw.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
@@ -31,54 +28,10 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.4.20",
-    "electron": "44.7.0",
-    "electron-builder": "26.17.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
     "typescript": "^5.7.2"
   },
-  "main": "electron/main.cjs",
   "description": "AI Posture Guard - giám sát tư thế học tập",
-  "author": "AI Posture Guard",
-  "build": {
-    "appId": "vn.posture-guard.app",
-    "productName": "AI Posture Guard",
-    "directories": {
-      "output": "dist-desktop"
-    },
-    "files": [
-      "electron/**/*",
-      "package.json",
-      "!node_modules/**/*"
-    ],
-    "asar": true,
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "AI Posture Guard"
-    },
-    "portable": {
-      "artifactName": "AI-Posture-Guard-${version}-portable.exe"
-    },
-    "afterPack": "scripts/after-pack.cjs",
-    "npmRebuild": false
-  }
+  "author": "AI Posture Guard"
 }

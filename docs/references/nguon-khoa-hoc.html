@@ -51,7 +51,7 @@
 <body>
 <main>
   <h1>Cơ sở khoa học cho ứng dụng AI Posture Guard</h1>
-  <p class="lead">Tổng hợp nguồn chính thống, đối chiếu với code hiện tại và đề xuất chỉnh sửa. Cập nhật ngày 26/10/2026.</p>
+  <p class="lead">Tổng hợp nguồn chính thống, đối chiếu với code và đề xuất chỉnh sửa. Bản gốc ngày 26/10/2026; mục 9 cập nhật ngày 12/11/2026 theo bản chạy trên điện thoại (PWA). Mục 7 và 10 giữ nguyên bản gốc để thấy quá trình chỉnh sửa.</p>
 
   <div class="note">
     <strong>Cách đọc nhãn mức độ tin cậy</strong>
@@ -80,7 +80,7 @@
   <div class="card">
     <h3><span class="tag t-warn">Cần kiểm tra thêm</span>MediaPipe Iris: đo khoảng cách bằng mống mắt</h3>
     <p>Google Research, 08/2020. Theo bài blog, mô hình ước lượng được khoảng cách từ camera đến người với sai số tương đối dưới 10%, không cần cảm biến độ sâu. Tài liệu MediaPipe giải thích phương pháp dựa trên đường kính ngang mống mắt người, gần như cố định ở khoảng <strong>11,7 mm (±0,5 mm)</strong>. Con số 11,7 mm mới chỉ thấy trong bản sao tài liệu, chưa thấy trực tiếp trên blog.</p>
-    <p>Ý nghĩa với dự án: đây là cách duy nhất có cơ sở để đo khoảng cách mắt–màn hình theo <strong>cm thật</strong>, thay cho tỉ lệ % so với lúc hiệu chuẩn.</p>
+    <p>Ý nghĩa với dự án: đây là cách có cơ sở để ước khoảng cách mắt–camera theo <strong>cm</strong>. Ứng dụng dùng tỉ lệ <em>so với lúc hiệu chuẩn</em> (d0 / d) để phát hiện cúi sát vở; số cm chỉ hiển thị tham khảo vì camera đo khoảng cách tới điện thoại, không phải tới vở.</p>
     <p class="cite"><a href="https://research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation/">research.google/blog/mediapipe-iris-real-time-iris-tracking-depth-estimation</a></p>
   </div>
 
@@ -168,6 +168,14 @@
     <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/26244865/">PubMed 26244865</a></p>
   </div>
 
+  <div class="card">
+    <h3><span class="tag t-ok">Đã kiểm chứng</span>Khoảng cách đọc dưới 30 cm và cận thị ở học sinh</h3>
+    <p>Gajjar S., Ostrin L.A. <em>A systematic review of near work and myopia: measurement, relationships, mechanisms and clinical corollaries.</em> Acta Ophthalmologica 2022;100(4):376–387 (đăng trực tuyến 2021). PMID 34622560. Tổng quan cho biết khoảng cách làm việc ngắn (dưới 30 cm) và nhìn gần liên tục (trên 30 phút) là các yếu tố nguy cơ.</p>
+    <p>Ip J.M., Saw S.M., Rose K.A., Morgan I.G., Kifley A., Wang J.J., Mitchell P. <em>Role of near work in myopia: findings in a sample of Australian school children.</em> Invest Ophthalmol Vis Sci 2008;49(7). PMID 18579757. Khoảng cách đọc gần (dưới 30 cm) đi kèm khúc xạ cận hơn; số liệu thu bằng bảng hỏi.</p>
+    <p><strong>Kết luận cho dự án:</strong> các nguồn đều là nghiên cứu quan sát về mối liên quan, không có tiêu chuẩn nào nêu ngưỡng khoảng cách <em>tương đối so với lúc ngồi thẳng</em>. Mốc 125% (còn 80% khoảng cách lúc hiệu chuẩn) vì vậy do nhóm tự chọn, cần thực nghiệm. Ứng dụng chỉ nhắc ngồi xa vở, không chẩn đoán cận thị.</p>
+    <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/34622560/">PubMed 34622560 (tổng quan hệ thống 2021)</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/18579757/">PubMed 18579757 (học sinh Úc, 2008)</a></p>
+  </div>
+
   <h2>5. Cong vẹo cột sống: những gì camera làm được và không làm được</h2>
 
   <div class="card">
@@ -219,11 +227,12 @@
   </div>
   <p><span class="tag t-warn">Cần kiểm tra thêm</span> Khoảng cách mắt–sách "25–30 cm" hay được nhắc trên báo chí Việt Nam, nhưng chưa tìm thấy văn bản chính thức nào của Bộ Y tế ghi con số này. Không nên trích dẫn khi chưa có văn bản gốc.</p>
 
-  <h2>7. Đối chiếu các con số trong code hiện tại</h2>
+  <h2>7. Đối chiếu các con số trong code (kiểm tra gốc ngày 26/10/2026, nay đã cũ)</h2>
+  <div class="note">Bảng này là <strong>kết quả kiểm tra ban đầu</strong>, giữ lại làm tư liệu. Sau đó code đã sửa theo các phát hiện trong bảng: file <code>data/settings.json</code> đã xóa (cài đặt nay lưu trên máy, giá trị mặc định nằm trong <code>posture-science.ts</code>), ngưỡng cúi đầu nay là 85%, hằng số 0,54 và ngưỡng 0,38 đã bỏ, nhãn "Gù" đã đổi. <strong>Giá trị hiện tại xem ở mục 9.</strong></div>
   <div class="table-wrap"><table>
-    <tr><th>Giá trị trong code</th><th>Vị trí</th><th>Đánh giá</th></tr>
+    <tr><th>Giá trị trong code (26/10)</th><th>Vị trí (26/10)</th><th>Đánh giá lúc đó</th></tr>
     <tr><td>Lệch vai &gt; 8°</td><td><code>data/settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Cách tính góc đúng về hình học, nhưng con số 8° do AI viết ban đầu tự chọn. Không được nhầm với ngưỡng ATR 5–7° (đó là đại lượng khác).</td></tr>
-    <tr><td>Ngồi gần &gt; 125%</td><td><code>settings.json</code></td><td><span class="tag t-warn">Cần kiểm tra thêm</span> Mô hình camera lỗ kim cho kết quả đúng: 125% nghĩa là khoảng cách còn 1/1,25 = 80% so với lúc hiệu chuẩn. Nhưng đây là tỉ lệ <em>tương đối</em>; không có nguồn nào nêu con số 125%.</td></tr>
+    <tr><td>Cúi sát vở &gt; 125%</td><td><code>settings.json</code></td><td><span class="tag t-warn">Cần kiểm tra thêm</span> Mô hình camera lỗ kim cho kết quả đúng: 125% nghĩa là khoảng cách còn 1/1,25 = 80% so với lúc hiệu chuẩn. Nhưng đây là tỉ lệ <em>tương đối</em>; không có nguồn nào nêu con số 125% (xem mục 4).</td></tr>
     <tr><td>Cúi cổ &lt; 78%</td><td><code>settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Chưa biết 78% tương ứng với bao nhiêu độ cúi. Lý do được giải thích ở mục 8.</td></tr>
     <tr><td>Hằng số 0,54 (chế độ lớp học)</td><td><code>posture-evaluator-core.ts</code></td><td><span class="tag t-bad">Không có nguồn</span> Không tìm được tài liệu nhân trắc nào; tỉ lệ này còn phụ thuộc độ cao và góc đặt camera.</td></tr>
     <tr><td>Ngưỡng tư thế thẳng 0,38 khi hiệu chuẩn</td><td><code>calibration-guide.ts</code></td><td><span class="tag t-bad">Không có nguồn</span></td></tr>
@@ -235,24 +244,35 @@
   <p>Gọi L là khoảng cách từ điểm xoay ở cổ đến điểm mốc trên đầu (mũi hoặc tai), α là góc lệch của đoạn này so với phương thẳng đứng khi ngồi thẳng. Khi cúi thêm một góc θ, theo phép chiếu, độ cao của điểm mốc trên ảnh chính diện xấp xỉ <code>L·cos(α+θ)</code>. Tỉ lệ so với lúc hiệu chuẩn vì vậy là:</p>
   <p style="text-align:center"><code>r = cos(α + θ) / cos(α)</code></p>
   <ul>
-    <li>Nếu α = 0°: r = 78% ứng với θ ≈ 39°, nghĩa là ngưỡng hiện tại chỉ báo khi cổ đã cúi gấp đôi mốc 20° của RULA.</li>
+    <li>Nếu α = 0°: r = 78% ứng với θ ≈ 39°, nghĩa là ngưỡng 78% của bản 26/10 chỉ báo khi cổ đã cúi gấp đôi mốc 20° của RULA.</li>
     <li>Nếu α = 20°: cùng r = 78% chỉ ứng với θ ≈ 23°.</li>
   </ul>
   <p>α khác nhau ở mỗi người và <strong>không đo được từ ảnh chính diện</strong>, nên không thể đổi tỉ lệ % sang độ một cách đáng tin. Đây là suy luận hình học của nhóm, chưa kiểm chứng bằng thực nghiệm. Nó giải thích vì sao các phương pháp đo CVA trong y văn đều dùng <strong>ảnh chụp nghiêng</strong>.</p>
 
-  <h2>9. Đã triển khai trong code (26/10/2026)</h2>
+  <h2>9. Đã triển khai trong code (cập nhật 12/11/2026)</h2>
   <div class="table-wrap"><table>
     <tr><th>Số đo</th><th>Camera</th><th>Công thức</th><th>Ngưỡng mặc định</th></tr>
     <tr><td>Cúi cổ</td><td>Bên hông</td><td>Góc đường vai→tai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn (ý tưởng của CVA). Chấm điểm theo thang cổ của RULA.</td><td><span class="tag t-ok">RULA</span> cúi thêm &gt; 20°</td></tr>
     <tr><td>Gập thân</td><td>Bên hông</td><td>Góc đường hông→vai so với phương thẳng đứng, trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-ok">RULA/REBA</span> &gt; 20°</td></tr>
-    <tr><td>Khoảng cách mắt</td><td>Chính diện</td><td><code>d = f × 11,7 mm / đường kính mống mắt (px)</code>. Tiêu cự f hiệu chỉnh một lần bằng thước. Khi không thấy mắt: <code>d = d0 × w0 / w</code> (camera lỗ kim).</td><td><span class="tag t-ok">OSHA</span> ≥ 50 cm</td></tr>
+    <tr><td>Cúi sát vở</td><td>Chính diện</td><td>Tỉ lệ so với lúc hiệu chuẩn: <code>d0 / d</code> theo mống mắt (<code>d = f × 11,7 mm / đường kính mống mắt (px)</code>, tiêu cự f hiệu chỉnh một lần bằng thước), hoặc <code>w / w0</code> theo cỡ vai khi không thấy mắt. Số cm chỉ để tham khảo, không dùng làm ngưỡng. Hạ đầu so với vai cũng được báo là "Cúi sát vở".</td><td><span class="tag t-warn">Kỹ thuật</span> &gt; 125%</td></tr>
     <tr><td>Lệch vai, nghiêng đầu</td><td>Chính diện</td><td>Góc đường nối hai vai / hai tai so với phương ngang, tính trên tọa độ đã nhân tỉ lệ khung hình (bản cũ bỏ sót bước này nên góc bị sai trên ảnh 16:9), trừ góc lúc hiệu chuẩn.</td><td><span class="tag t-warn">Kỹ thuật</span> 8° / 10°</td></tr>
     <tr><td>Cúi đầu (tương đối)</td><td>Chính diện</td><td>Độ cao mũi trên vai so với lúc hiệu chuẩn (%).</td><td><span class="tag t-warn">Kỹ thuật</span> &lt; 85%</td></tr>
     <tr><td>Lớp học</td><td>Chính diện</td><td>Bỏ hằng số 0,54. Mỗi học sinh được so với mốc tư thế của chính mình, ghi lúc giáo viên bấm "Ghi mốc cả lớp".</td><td>như trên</td></tr>
   </table></div>
-  <p>Các bổ sung khác: lọc nhiễu bằng trung bình động hàm mũ và vùng trễ quanh ngưỡng; thống kê thời gian ở từng tư thế bất lợi; xuất số liệu thô ra CSV để làm thí nghiệm kiểm chứng; lời khuyên đi khám sàng lọc khi vai vẫn lệch lúc ngồi thẳng (ứng dụng không chẩn đoán bệnh). Nguồn của mọi ngưỡng được ghi trong <code>src/modules/posture/services/posture-science.ts</code>.</p>
+  <p>Các bổ sung khác: lọc nhiễu bằng trung bình động hàm mũ và vùng trễ quanh ngưỡng; lời khuyên đi khám sàng lọc khi vai vẫn lệch lúc ngồi thẳng (ứng dụng không chẩn đoán bệnh). Ứng dụng <strong>không lưu lịch sử và không xuất file số liệu</strong> (đã bỏ theo thiết kế bản điện thoại); thí nghiệm kiểm chứng ở mục 10C cần ghi số đo bằng cách khác, ví dụ quay màn hình bảng số đo. Nguồn của mọi ngưỡng được ghi trong <code>src/modules/posture/services/posture-science.ts</code> (<code>THRESHOLD_SOURCES</code> cho ngưỡng cảnh báo, <code>CALIBRATION_SOURCES</code> cho giới hạn khi hiệu chuẩn).</p>
+
+  <h3>Giới hạn dùng khi hiệu chuẩn (chế độ Cá nhân)</h3>
+  <p>Không có chuẩn nào cho các giới hạn này. Tất cả là ngưỡng kỹ thuật do nhóm chọn, cần kiểm chứng bằng thực nghiệm với học sinh và điện thoại thật.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Giới hạn</th><th>Giá trị</th><th>Lý do</th></tr>
+    <tr><td>Máy nghiêng sang trái/phải tối đa (cảm biến nghiêng)</td><td><span class="tag t-warn">Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm)</span> 3°</td><td>Máy nghiêng 3° chỉ làm đường vai đo được lệch khoảng 3°, nhỏ hơn nhiều so với mốc 8° của lời khuyên lệch vai, và dễ đạt khi dựa điện thoại vào sách hoặc hộp bút. Nếu sau 25 giây máy vẫn nghiêng, ứng dụng bỏ qua bước này và vẫn cho hiệu chuẩn, nhưng ghi là "chưa kiểm tra máy thẳng": lời khuyên lệch vai luôn kèm câu nhắc kiểm tra camera, và bên hông không áp dụng hai giới hạn dưới đây.</td></tr>
+    <tr><td>Bên hông: góc cổ lúc ghi tư thế chuẩn tối đa</td><td><span class="tag t-warn">Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm)</span> 30°</td><td>Góc đo được là đường <strong>vai → tai so với phương thẳng đứng trên ảnh 2D</strong>, đã gồm cả độ ngả của thân. Đây <strong>không phải</strong> góc cúi đầu so với thân của RULA, nên không so trực tiếp với các mốc RULA. 30° là mức "rõ ràng đang cúi", chừa chỗ cho việc nhìn xuống vở khi vẫn ngồi thẳng. Vượt mức này thì không nhận làm tư thế chuẩn và nhắc ngồi thẳng rồi ghi lại.</td></tr>
+    <tr><td>Bên hông: góc thân lúc ghi tư thế chuẩn tối đa</td><td><span class="tag t-warn">Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm)</span> 20°</td><td>Góc đường <strong>hông → vai so với phương thẳng đứng trên ảnh 2D</strong>. 20° mượn biên của mức thân gập 0–20° trong RULA (McAtamney &amp; Corlett, 1993) làm mức "rõ ràng đang gập lưng", không phải ngưỡng ngồi thẳng đã được kiểm chứng.</td></tr>
+    <tr><td>Đếm ngược để về chỗ</td><td><span class="tag t-warn">Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm)</span> 7 giây</td><td>Câu hướng dẫn "Về chỗ ngồi, ngồi thẳng lưng, nhìn vào vở…" dài khoảng 5,4 giây. Đếm ngược 7 giây để câu nói không bị cắt; tiếng bíp đếm chỉ bắt đầu từ giây thứ 5 để không chồng lên lời nói; đồng thời đủ thời gian đặt máy, về chỗ và ngồi xuống.</td></tr>
+  </table></div>
 
   <h2>10. Đề xuất chỉnh sửa (bản gốc)</h2>
+  <div class="note">Đây là đề xuất gốc ngày 26/10/2026. Một số đề xuất <strong>không làm</strong> theo thiết kế bản điện thoại (12/11/2026): không xuất CSV hay ghi dữ liệu thô (đề xuất số 8 và 9), không so khoảng cách cm với chuẩn OSHA cho màn hình (đề xuất số 3: camera đo mặt → điện thoại, không phải mắt → vở; số cm chỉ để tham khảo). Những gì đã làm xem ở mục 9.</div>
   <h3>A. Đo lường (quan trọng nhất)</h3>
   <ol>
     <li><strong>Thêm chế độ camera đặt nghiêng (bên hông).</strong> Dùng các điểm tai (7/8), vai (11/12) và hông (23/24) ở phía gần camera, chọn theo độ hiển thị (visibility).

@@ -34,6 +34,7 @@ function makePose(overrides: Partial<PoseMetrics> = {}): DetectedPose {
   return {
     landmarks: [],
     metrics: {
+      hasBothShoulders: true,
       shoulderWidth: 0.4,
       shoulderAngleDeg: 2,
       shoulderTiltSignedDeg: 2,
@@ -93,34 +94,56 @@ test('front view: exactly one alert per violation episode', () => {
   assert.equal(reset.violationDuration, 0);
 });
 
-test('front view: distance uses iris cm, then scaled cm, then the % fallback', () => {
-  const near = [makePose({ shoulderWidth: 0.5 })];
+test('close to the book: iris ratio vs calibration', () => {
+  const base = { ...frontBaseline, eyeDistanceCm: 40 };
+  const close = evaluatePersonalPosture([makePose()], 0.1, 0, ctx({ baseline: base, eyeDistanceCm: 30 }));
+  assert.equal(close.telemetry?.proximityPct, 133);
+  assert.equal(close.telemetry?.isTooClose, true);
+  assert.ok(close.reasons.includes('Cúi sát vở'));
+  assert.deepEqual(close.violationKinds, ['close']);
 
-  const iris = evaluatePersonalPosture(near, 0.1, 0, ctx({ eyeDistanceCm: 40 }));
-  assert.equal(iris.telemetry?.distanceSource, 'iris');
-  assert.equal(iris.telemetry?.isTooClose, true);
-  assert.ok(iris.reasons[0].startsWith('Ngồi quá gần (~40 cm)'));
+  const ok = evaluatePersonalPosture([makePose()], 0.1, 0, ctx({ baseline: base, eyeDistanceCm: 36 }));
+  assert.equal(ok.telemetry?.proximityPct, 111);
+  assert.equal(ok.telemetry?.isTooClose, false);
+});
 
-  // Calibrated at 60 cm with width 0.4; width 0.5 -> 60 * 0.4 / 0.5 = 48 cm
-  const scaled = evaluatePersonalPosture(near, 0.1, 0, ctx({ baseline: { ...frontBaseline, eyeDistanceCm: 60 } }));
-  assert.equal(scaled.telemetry?.distanceSource, 'scaled');
-  assert.equal(scaled.telemetry?.eyeDistanceCm, 48);
-  assert.equal(scaled.telemetry?.isTooClose, true);
+test('close to the book: shoulder ratio when no iris', () => {
+  const base = { ...frontBaseline, shoulderWidth: 0.3 };
+  const r = evaluatePersonalPosture([makePose({ shoulderWidth: 0.39 })], 0.1, 0, ctx({ baseline: base }));
+  assert.equal(r.telemetry?.proximityPct, 130);
+  assert.equal(r.telemetry?.isTooClose, true);
+});
 
-  // No cm at all: 125% of the calibrated shoulder width
-  const relative = evaluatePersonalPosture(near, 0.1, 0, ctx());
-  assert.equal(relative.telemetry?.distanceSource, 'relative');
-  assert.equal(relative.telemetry?.proximityPct, 125);
-  assert.equal(relative.telemetry?.isTooClose, false);
-  const closer = evaluatePersonalPosture([makePose({ shoulderWidth: 0.52 })], 0.1, 0, ctx());
-  assert.equal(closer.telemetry?.isTooClose, true);
+test('uncalibrated never warns about distance', () => {
+  const r = evaluatePersonalPosture(
+    [makePose()],
+    0.1,
+    0,
+    ctx({ baseline: { ...frontBaseline, calibrated: false }, eyeDistanceCm: 20 })
+  );
+  assert.equal(r.telemetry?.isTooClose, false);
+  assert.equal(r.telemetry?.eyeDistanceCm, 20);
+});
+
+test('front view ignores a pose without both shoulders', () => {
+  const r = evaluatePersonalPosture([makePose({ hasBothShoulders: false })], 0.1, 0, ctx());
+  assert.equal(r.annotatedPoses.length, 0);
+  assert.equal(r.hasViolation, false);
+});
+
+test('classroom ignores a pose without both shoulders', () => {
+  const state = createClassroomState();
+  const r = evaluateClassroomPosture([makePose({ hasBothShoulders: false })], 0.1, state, DEFAULT_THRESHOLDS, 3, false);
+  assert.equal(r.annotatedPoses.length, 0);
 });
 
 test('front view: head drop and head side bend are relative to calibration', () => {
   const dropped = evaluatePersonalPosture([makePose({ neckVerticalRatio: 0.48 })], 0.1, 0, ctx());
   assert.equal(dropped.telemetry?.headHeightPct, 80);
   assert.equal(dropped.telemetry?.isHeadDropped, true);
-  assert.deepEqual(dropped.violationKinds, ['slouch']);
+  // Front personal view: leaning in to the book is reported as "Cúi sát vở"
+  assert.deepEqual(dropped.violationKinds, ['close']);
+  assert.deepEqual(dropped.reasons, ['Cúi sát vở']);
 
   const headTilt = evaluatePersonalPosture([makePose({ headTiltSignedDeg: 14 })], 0.1, 0, ctx());
   assert.equal(headTilt.telemetry?.isHeadTilted, true);
@@ -144,7 +167,7 @@ test('front view: tilt offset from calibration cancels a camera that is not leve
   assert.equal(corrected.telemetry?.shoulderTiltDeg, 4);
 });
 
-test('front view without calibration: no relative measures, iris distance still works', () => {
+test('front view without calibration: no relative measures and no distance alert', () => {
   const r = evaluatePersonalPosture(
     [makePose({ neckVerticalRatio: 0.2 })],
     0.1,
@@ -153,8 +176,8 @@ test('front view without calibration: no relative measures, iris distance still 
   );
   assert.equal(r.telemetry?.headHeightPct, undefined);
   assert.equal(r.telemetry?.isHeadDropped, false);
-  assert.equal(r.telemetry?.isTooClose, true);
-  assert.equal(r.annotatedPoses[0].label, 'Đang lệch');
+  assert.equal(r.telemetry?.isTooClose, false);
+  assert.equal(r.annotatedPoses[0].label, 'Chưa hiệu chuẩn');
 });
 
 test('hysteresis: a value hovering at the threshold does not flicker', () => {
@@ -305,4 +328,13 @@ test('pickAlertClip maps violations to voice clips', async () => {
   const c = pickAlertClip('classroom', ['slouch'], 'HS #2');
   assert.equal(c.clip, 'classroom');
   assert.ok(c.text.includes('HS #2'));
+});
+
+test('front view: head drop and a close face give one "Cúi sát vở" reason', () => {
+  const base = { ...frontBaseline, eyeDistanceCm: 40 };
+  const r = evaluatePersonalPosture([makePose({ neckVerticalRatio: 0.48 })], 0.1, 0, ctx({ baseline: base, eyeDistanceCm: 30 }));
+  assert.equal(r.telemetry?.isHeadDropped, true);
+  assert.equal(r.telemetry?.isTooClose, true);
+  assert.deepEqual(r.reasons, ['Cúi sát vở']);
+  assert.deepEqual(r.violationKinds, ['close']);
 });

@@ -150,6 +150,7 @@ export function analyzeSinglePose(landmarks: NormalizedLandmark[], aspect: numbe
   };
 
   return {
+    hasBothShoulders: frontOk,
     shoulderWidth,
     shoulderAngleDeg,
     shoulderTiltSignedDeg,

@@ -12,6 +12,8 @@ export interface PostureBaseline {
   neckAngleDeg?: number;      // Side view: shoulder-ear angle from vertical while sitting straight
   trunkAngleDeg?: number;     // Side view: hip-shoulder angle from vertical while sitting straight
   eyeDistanceCm?: number;     // Front view: iris-based eye-to-camera distance while sitting straight
+  cameraDeviceId?: string;    // Camera the baseline was recorded with
+  levelChecked?: boolean;     // The student confirmed the camera was level during calibration
   calibratedAt?: string;      // ISO timestamp of the calibration
 }
 
@@ -24,8 +26,7 @@ export interface PostureThresholds {
   minHeadHeightPct: number;    // %, front view head drop (relative, experimental)
   maxNeckFlexionDeg: number;   // deg, side view neck flexion vs calibration (RULA)
   maxTrunkFlexionDeg: number;  // deg, side view trunk flexion vs calibration (RULA/REBA)
-  minEyeDistanceCm: number;    // cm, eye-to-screen distance (OSHA)
-  maxProximityRatio: number;   // %, fallback when the distance in cm is unknown
+  maxProximityRatio: number;   // %, face size vs calibration; above it the student leans in close to the book
 }
 
 export type ViolationKind = 'close' | 'tilt' | 'slouch';

@@ -2,30 +2,13 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 
-export type CameraFacing = 'user' | 'environment';
+import { buildVideoConstraints, type CameraFacing, type CameraPreferences } from '../services/camera-constraints.ts';
+
+export type { CameraFacing, CameraPreferences };
 
 export interface CameraDevice {
   deviceId: string;
   label: string;
-}
-
-export interface CameraPreferences {
-  facing: CameraFacing;
-  deviceId?: string;
-}
-
-/**
- * Builds getUserMedia constraints: an explicit webcam wins over front/back facing.
- */
-export function buildVideoConstraints(prefs: CameraPreferences): MediaTrackConstraints {
-  const base: MediaTrackConstraints = {
-    width: { ideal: 1920 },
-    height: { ideal: 1080 },
-  };
-  if (prefs.deviceId) {
-    return { ...base, deviceId: { exact: prefs.deviceId } };
-  }
-  return { ...base, facingMode: { ideal: prefs.facing } };
 }
 
 export function useCameraStream(initialMirrored: boolean = true) {
@@ -37,7 +20,12 @@ export function useCameraStream(initialMirrored: boolean = true) {
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [prefs, setPrefs] = useState<CameraPreferences>({ facing: 'user' });
+  const [interrupted, setInterrupted] = useState<boolean>(false);
+  const prefsRef = useRef<CameraPreferences>({ facing: 'user' });
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(undefined);
+  const [activeFacing, setActiveFacing] = useState<CameraFacing | undefined>(undefined);
+  const [fellBack, setFellBack] = useState<boolean>(false);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -65,6 +53,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
       }
 
       setError(null);
+      setInterrupted(false);
+      setFellBack(false);
       stopTracks();
       try {
         let mediaStream: MediaStream;
@@ -77,6 +67,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
           // A saved webcam may have been unplugged: retry with the default camera
           if (nextPrefs.deviceId && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
             nextPrefs = { facing: nextPrefs.facing };
+            setFellBack(true);
             mediaStream = await navigator.mediaDevices.getUserMedia({
               video: buildVideoConstraints(nextPrefs),
               audio: false,
@@ -87,6 +78,12 @@ export function useCameraStream(initialMirrored: boolean = true) {
         }
 
         streamRef.current = mediaStream;
+        // A call or another app taking the camera ends the track without any error
+        mediaStream.getVideoTracks().forEach((track) => {
+          track.addEventListener('ended', () => {
+            if (streamRef.current === mediaStream) setInterrupted(true);
+          });
+        });
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
           await videoRef.current.play();
@@ -97,6 +94,11 @@ export function useCameraStream(initialMirrored: boolean = true) {
           setResolution({ width: settings.width, height: settings.height });
         }
 
+        setActiveDeviceId(settings?.deviceId || undefined);
+        const facingMode = settings?.facingMode;
+        setActiveFacing(facingMode === 'user' || facingMode === 'environment' ? facingMode : undefined);
+
+        prefsRef.current = nextPrefs;
         setPrefs(nextPrefs);
         setStream(mediaStream);
         setIsActive(true);
@@ -121,6 +123,26 @@ export function useCameraStream(initialMirrored: boolean = true) {
     [stopTracks, refreshDevices]
   );
 
+  // The picture's real shape for the framing guide: rotating the phone swaps the video's width and
+  // height without reopening the stream, so follow the element's resize event, not only the track settings
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isActive || !video) return;
+    const update = () => {
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      if (!width || !height) return;
+      setResolution((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
+    };
+    update();
+    video.addEventListener('resize', update);
+    video.addEventListener('loadedmetadata', update);
+    return () => {
+      video.removeEventListener('resize', update);
+      video.removeEventListener('loadedmetadata', update);
+    };
+  }, [isActive, stream]);
+
   const startCamera = useCallback(
     (initialPrefs?: CameraPreferences) => openStream(initialPrefs ?? prefs),
     [openStream, prefs]
@@ -136,12 +158,11 @@ export function useCameraStream(initialMirrored: boolean = true) {
   }, [stopTracks]);
 
   /**
-   * Toggles front/back camera (phones, tablets). Back camera is not mirrored.
+   * Toggles front/back camera (phones, tablets). Mirroring follows the opened camera's facing (page effect).
    */
   const switchFacing = useCallback(async () => {
     const facing: CameraFacing = prefs.facing === 'user' ? 'environment' : 'user';
     const result = await openStream({ facing });
-    if (result) setIsMirrored(facing === 'user');
     return result ? facing : null;
   }, [prefs.facing, openStream]);
 
@@ -165,6 +186,22 @@ export function useCameraStream(initialMirrored: boolean = true) {
     return () => md.removeEventListener('devicechange', onChange);
   }, [refreshDevices]);
 
+  // Returning to the tab: reopen an ended camera, or resume a video the browser paused
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const current = streamRef.current;
+      if (!current) return;
+      if (current.getVideoTracks().some((t) => t.readyState === 'ended')) {
+        openStream(prefsRef.current).catch(() => undefined);
+      } else if (videoRef.current?.paused) {
+        videoRef.current.play().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [openStream]);
+
   // Cleanup on unmount
   useEffect(() => stopTracks, [stopTracks]);
 
@@ -173,10 +210,14 @@ export function useCameraStream(initialMirrored: boolean = true) {
     stream,
     isActive,
     isMirrored,
+    interrupted,
     error,
     devices,
     prefs,
     resolution,
+    activeDeviceId,
+    activeFacing,
+    fellBack,
     startCamera,
     stopCamera,
     switchFacing,

@@ -20,33 +20,20 @@ export interface RenderOptions {
 
 export class CanvasRenderer {
   /**
-   * Draws raw video and overlays skeleton landmarks and bounding boxes.
+   * Clears the overlay canvas and draws skeleton landmarks and bounding boxes.
+   * The live video is a separate <video> element underneath; it is never drawn here.
    */
-  static renderFrame(
-    ctx: CanvasRenderingContext2D,
-    video: HTMLVideoElement,
-    poses: AnnotatedPose[],
-    options: RenderOptions
-  ): void {
+  static drawOverlay(ctx: CanvasRenderingContext2D, poses: AnnotatedPose[], options: RenderOptions): void {
     const W = ctx.canvas.width;
     const H = ctx.canvas.height;
 
-    ctx.save();
     ctx.clearRect(0, 0, W, H);
 
-    // 1. Draw camera feed (mirrored if needed)
-    if (options.isMirrored) {
-      ctx.translate(W, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(video, 0, 0, W, H);
-    ctx.restore();
-
-    // 2. Coordinate conversion helper respecting mirror state
+    // Coordinate conversion helper respecting mirror state (the video is mirrored by CSS)
     const toX = (normX: number) => (options.isMirrored ? 1 - normX : normX) * W;
     const toY = (normY: number) => normY * H;
 
-    // 3. Render each detected person
+    // Render each detected person
     for (const item of poses) {
       const color = item.isViolating ? '#f43f5e' : item.isWarning ? '#f59e0b' : '#10b981';
       const lm = item.landmarks;

@@ -112,11 +112,21 @@ export function usePoseLandmarker() {
     []
   );
 
+  /** Personal mode tracks one person, classroom up to six: fewer poses means less work per frame. */
+  const setMaxPoses = useCallback(async (n: number): Promise<void> => {
+    try {
+      await landmarkerRef.current?.setOptions({ numPoses: n });
+    } catch (e) {
+      console.warn('[usePoseLandmarker] Could not change numPoses:', e);
+    }
+  }, []);
+
   return {
     isLoaded,
     isLoading,
     error,
     loadModel,
     detectInVideo,
+    setMaxPoses,
   };
 }

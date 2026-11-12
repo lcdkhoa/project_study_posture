@@ -188,3 +188,14 @@ test('side view: a profile is measurable even when the far shoulder is hidden', 
   });
   assert.equal(analyzeSinglePose(noHip)?.side, undefined);
 });
+
+test('profile-only pose is flagged as missing a shoulder', () => {
+  const profile = createDummyLandmarks({
+    0: { x: 0.58, y: 0.2 },
+    7: { x: 0.55, y: 0.22, visibility: 0.9 },
+    11: { x: 0.5, y: 0.4, visibility: 0.9 },
+    12: { x: 0.5, y: 0.41, visibility: 0.2 },
+    23: { x: 0.45, y: 0.8, visibility: 0.9 },
+  });
+  assert.equal(analyzeSinglePose(profile)?.hasBothShoulders, false);
+});
