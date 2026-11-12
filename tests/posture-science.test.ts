@@ -6,7 +6,9 @@ import {
   exceedsBelow,
   DEFAULT_THRESHOLDS,
   THRESHOLD_SOURCES,
+  CALIBRATION_SOURCES,
 } from '../src/modules/posture/services/posture-science.ts';
+import { DEFAULT_CALIBRATION_CONFIG } from '../src/modules/posture/services/calibration-guide.ts';
 import {
   irisDiameterPx,
   distanceCmFromIris,
@@ -35,6 +37,21 @@ test('every threshold documents its basis', () => {
   }
   assert.equal(THRESHOLD_SOURCES.maxNeckFlexionDeg.basis, 'standard');
   assert.equal(THRESHOLD_SOURCES.minHeadHeightPct.basis, 'engineering');
+});
+
+test('every calibration limit documents its basis as an engineering choice', () => {
+  const keys = Object.keys(CALIBRATION_SOURCES) as (keyof typeof CALIBRATION_SOURCES)[];
+  assert.deepEqual(
+    [...keys].sort(),
+    ['countdownSeconds', 'maxRollDeg', 'maxUprightNeckDeg', 'maxUprightTrunkDeg'],
+  );
+  for (const key of keys) {
+    assert.ok(Number.isFinite(DEFAULT_CALIBRATION_CONFIG[key]), `${key} is a calibration config value`);
+    assert.equal(CALIBRATION_SOURCES[key].basis, 'engineering');
+    assert.ok(CALIBRATION_SOURCES[key].note.includes('Ngưỡng kỹ thuật'), key);
+  }
+  // The side-view angle is not RULA's head-on-trunk flexion and must say so
+  assert.ok(CALIBRATION_SOURCES.maxUprightNeckDeg.note.includes('KHÔNG phải'));
 });
 
 test('hysteresis helpers', () => {

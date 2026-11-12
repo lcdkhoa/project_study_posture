@@ -8,13 +8,15 @@ import { median } from './posture-evaluator-core.ts';
  * every step is spoken and the countdowns tick, so the screen need not be visible.
  *
  *   leveling -> countdown -> positioning -> sampling -> done -> idle
- *      |            ^                          |
- *      |            +---- (side, slouched, restarts < max) ----+
- *      +-> failed('not-level')        sampling -> failed('moving' | 'slouched' | 'too-few-samples')
- *   positioning -> failed('not-framed')
+ *                   ^                          |
+ *                   +---- (side, slouched, restarts < max) ----+
+ *   positioning -> failed('not-framed')   sampling -> failed('moving' | 'slouched' | 'too-few-samples')
  *
  * leveling (phones with a tilt sensor): wait until the phone stands straight (roll within
- *   maxRollDeg); skipped when the sensor reports nothing.
+ *   maxRollDeg); skipped when the sensor reports nothing. If the phone is still tilted after
+ *   positioningTimeoutSeconds, calibration goes on without the level check (levelChecked false,
+ *   levelSkipped true) instead of failing: the student can still calibrate, and the results that
+ *   need a level phone (front shoulder advice, side "clearly bent" refusal) treat it as unchecked.
  * countdown: time for the student to walk back to the seat while the instruction plays; ticks
  *   each second once the instruction has ended.
  * positioning: wait until the student is framed well.
@@ -28,7 +30,7 @@ import { median } from './posture-evaluator-core.ts';
 
 export type CalibrationPhase = 'idle' | 'leveling' | 'countdown' | 'positioning' | 'sampling' | 'done' | 'failed';
 export type FramingIssue = 'no-person' | 'off-center' | 'too-far' | 'too-close';
-export type CalibrationFailure = 'not-level' | 'not-framed' | 'moving' | 'slouched' | 'too-few-samples';
+export type CalibrationFailure = 'not-framed' | 'moving' | 'slouched' | 'too-few-samples';
 
 export interface CalibrationSampleMetrics {
   shoulderWidth: number;
@@ -56,6 +58,7 @@ export interface CalibrationState {
   samples: CalibrationSampleMetrics[];
   restarts: number;
   levelChecked: boolean;     // the tilt sensor confirmed the phone stood straight
+  levelSkipped: boolean;     // the phone stayed tilted until the leveling timeout; went on unchecked
   issue?: FramingIssue;
   failure?: CalibrationFailure;
   baseline?: PostureBaseline;
@@ -102,31 +105,32 @@ export const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
   maxNeckDeviation: 0.1,
   maxAngleDeviationDeg: 6,
   asymmetryAdvisoryDeg: 8,
-  // engineering: a 3 deg roll shifts the measured shoulder line by only 3 deg, well under the
-  // 8 deg asymmetry advice, and is easy to reach by leaning the phone on a book or a pencil case
+  // engineering, reason in CALIBRATION_SOURCES.maxRollDeg (posture-science.ts): a 3 deg roll shifts
+  // the measured shoulder line by only 3 deg, well under the 8 deg asymmetry advice
   maxRollDeg: 3,
   // engineering: half a second of steady readings filters out the hand still letting go of the phone
   levelStableSeconds: 0.5,
   // engineering: phones report motion many times a second; 1.5 s of silence means no usable
   // sensor (laptop, permission refused, phone lying flat), so the check is skipped, never blocking
   noSensorSeconds: 1.5,
-  // engineering: the calib-start instruction ("... Bắt đầu sau năm giây") is spoken for about
-  // 5.4 s (calib-start.mp3). The countdown outlasts it so the first framing prompt never cuts it
+  // engineering, reason in CALIBRATION_SOURCES.countdownSeconds: the calib-start instruction is
+  // spoken for about 5.4 s; the countdown outlasts it so the first framing prompt never cuts it
   // off, and it is also the time to put the phone down, walk back and sit
   countdownSeconds: 7,
   // engineering: ticks start only once the instruction has ended (ticks at 5 s and 6 s), so they
   // never sound over the spoken words
   countdownTickFromSeconds: 5,
-  // engineering, NOT a RULA value. The side view measures the shoulder->ear line from the vertical
-  // in the 2D image. RULA scores neck flexion relative to the trunk, so this camera angle also
-  // includes any forward lean of the trunk and cannot be compared with RULA's bands directly.
-  // 30 deg is a group-chosen limit for "clearly bent" that leaves room for looking down at the
-  // notebook while sitting straight; it must be checked on a real phone with students looking
-  // down at their notebooks
+  // engineering, NOT a RULA value (reason in CALIBRATION_SOURCES.maxUprightNeckDeg). The side view
+  // measures the shoulder->ear line from the vertical in the 2D image. RULA scores neck flexion
+  // relative to the trunk, so this camera angle also includes any forward lean of the trunk and
+  // cannot be compared with RULA's bands directly. 30 deg is a group-chosen limit for "clearly
+  // bent" that leaves room for looking down at the notebook while sitting straight; it must be
+  // checked on a real phone with students looking down at their notebooks
   maxUprightNeckDeg: 30,
-  // engineering: the hip->shoulder line from the vertical in the 2D image. 20 deg is borrowed from
-  // the edge of RULA's 0-20 deg trunk band (McAtamney & Corlett, 1993) as a group-chosen limit for
-  // "clearly bent", not a validated upright threshold; it must also be checked with real students
+  // engineering (reason in CALIBRATION_SOURCES.maxUprightTrunkDeg): the hip->shoulder line from the
+  // vertical in the 2D image. 20 deg is borrowed from the edge of RULA's 0-20 deg trunk band
+  // (McAtamney & Corlett, 1993) as a group-chosen limit for "clearly bent", not a validated
+  // upright threshold; it must also be checked with real students
   maxUprightTrunkDeg: 20,
 };
 
@@ -151,6 +155,7 @@ export const IDLE_CALIBRATION: CalibrationState = {
   samples: [],
   restarts: 0,
   levelChecked: false,
+  levelSkipped: false,
 };
 
 /**
@@ -293,7 +298,6 @@ export const FRAMING_CLIPS: Record<FramingIssue, AlertClipKey> = {
 };
 
 const FAILURE_CLIPS: Record<CalibrationFailure, AlertClipKey> = {
-  'not-level': 'calib-level',
   'not-framed': 'calib-retry',
   'too-few-samples': 'calib-retry',
   moving: 'calib-moving',
@@ -387,7 +391,11 @@ export function stepCalibration(
       return { state: toCountdown({ ...state, levelChecked: true }, 'calib-start', events), events };
     }
     if (phaseElapsed >= cfg.positioningTimeoutSeconds) {
-      return { state: fail({ ...state, phaseElapsed }, 'not-level', events), events };
+      // Never block a student who cannot stand the phone up: go on without the level check
+      return {
+        state: toCountdown({ ...state, levelChecked: false, levelSkipped: true }, 'calib-start', events),
+        events,
+      };
     }
 
     // Tilted: ask to stand the phone up once the level check had its chance, then every few seconds
@@ -541,7 +549,6 @@ export const FRAMING_HINTS: Record<CameraView, Record<FramingIssue, string>> = {
 };
 
 export const FAILURE_MESSAGES: Record<CalibrationFailure, string> = {
-  'not-level': 'Chưa dựng được máy thẳng. Dựa điện thoại vào vật cố định cho thẳng đứng rồi thử lại.',
   slouched: 'Em đang cúi khi ghi. Ngồi thẳng lưng rồi thử lại.',
   'not-framed': 'Không thấy rõ em trong khung hình. Kiểm tra ánh sáng, ngồi vào giữa khung rồi thử lại.',
   'too-few-samples': 'Không đủ hình để đo. Ngồi yên trong khung hình rồi thử lại.',

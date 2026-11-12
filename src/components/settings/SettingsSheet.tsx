@@ -123,47 +123,26 @@ export function SettingsSheet(props: SettingsSheetProps) {
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          <Section title="Chế độ">
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Chế độ">
-              {(
-                [
-                  ['personal', '👤 Cá nhân', '1 học sinh, có hiệu chuẩn riêng'],
-                  ['classroom', '🏫 Lớp học', 'Tối đa 6 học sinh cùng lúc'],
-                ] as const
-              ).map(([value, label, caption]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === value}
-                  onClick={() => mode !== value && props.onModeChange(value)}
-                  className={choiceClass(mode === value)}
-                >
-                  <div className="font-semibold">{label}</div>
-                  <div className="text-xs opacity-75">{caption}</div>
-                </button>
-              ))}
-            </div>
-          </Section>
-
-          {mode === 'personal' && (
-            <Section title="Vị trí camera">
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Vị trí camera">
+        {/* Rendered only while open: the readings and the log change several times a second */}
+        {open && (
+          <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <Section title="Chế độ">
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Chế độ">
                 {(
                   [
-                    ['front', 'Chính diện', 'Khoảng cách mắt, lệch vai, nghiêng đầu'],
-                    ['side', 'Bên hông', 'Góc cúi cổ và gập người theo độ'],
+                    ['personal', '👤 Cá nhân', '1 học sinh, có hiệu chuẩn riêng'],
+                    ['classroom', '🏫 Lớp học', 'Tối đa 6 học sinh cùng lúc'],
                   ] as const
                 ).map(([value, label, caption]) => (
                   <button
                     key={value}
                     type="button"
                     role="radio"
-                    aria-checked={view === value}
-                    onClick={() => props.onViewChange(value)}
+                    aria-checked={mode === value}
+                    onClick={() => mode !== value && props.onModeChange(value)}
+                    // Switching mode mid-calibration would leave the personal calibration running unseen
                     disabled={isCalibrating}
-                    className={choiceClass(view === value)}
+                    className={choiceClass(mode === value)}
                   >
                     <div className="font-semibold">{label}</div>
                     <div className="text-xs opacity-75">{caption}</div>
@@ -171,114 +150,140 @@ export function SettingsSheet(props: SettingsSheetProps) {
                 ))}
               </div>
             </Section>
-          )}
 
-          <Section title="Camera">
-            <div className="space-y-2 text-sm">
-              {!props.isCameraRunning ? (
-                <p className="text-slate-400">Bật camera để thấy danh sách camera.</p>
-              ) : (
-                props.cameraOptions.length > 1 && (
-                  <CameraPicker options={props.cameraOptions} activeDeviceId={props.activeDeviceId} onSelect={props.onSelectDevice} />
-                )
-              )}
-              <button
-                type="button"
-                onClick={props.onSwitchFacing}
-                className="flex min-h-[48px] w-full items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
-              >
-                {props.isCameraRunning
-                  ? `🔄 Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
-                  : `🔄 Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
-              </button>
-              <Toggle label="🪞 Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
-            </div>
-          </Section>
-
-          <Section title="Cảnh báo">
-            <div className="space-y-3">
-              <div>
-                <div className="mb-1 text-sm text-slate-300">⏱️ Sai tư thế liên tục bao lâu mới cảnh báo</div>
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Độ trễ cảnh báo">
-                  {DELAY_CHOICES.map((delay) => (
+            {mode === 'personal' && (
+              <Section title="Vị trí camera">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Vị trí camera">
+                  {(
+                    [
+                      ['front', 'Chính diện', 'Cúi sát vở, lệch vai, nghiêng đầu'],
+                      ['side', 'Bên hông', 'Góc cúi cổ và gập người theo độ'],
+                    ] as const
+                  ).map(([value, label, caption]) => (
                     <button
-                      key={delay}
+                      key={value}
                       type="button"
                       role="radio"
-                      aria-checked={props.delaySeconds === delay}
-                      onClick={() => props.onDelayChange(delay)}
-                      className={`${choiceClass(props.delaySeconds === delay)} text-center font-semibold`}
+                      aria-checked={view === value}
+                      onClick={() => props.onViewChange(value)}
+                      disabled={isCalibrating}
+                      className={choiceClass(view === value)}
                     >
-                      {delay} giây
+                      <div className="font-semibold">{label}</div>
+                      <div className="text-xs opacity-75">{caption}</div>
                     </button>
                   ))}
                 </div>
-              </div>
-              <Toggle label="🔔 Beep" checked={props.soundEnabled} onChange={props.onToggleSound} />
-              <Toggle label="🗣️ Giọng nói" checked={props.speechEnabled} onChange={props.onToggleSpeech} />
-              <AudioSettingsPanel
-                volume={props.volume}
-                soundEnabled={props.soundEnabled}
-                speechEnabled={props.speechEnabled}
-                onVolumeChange={props.onVolumeChange}
-              />
-            </div>
-          </Section>
+              </Section>
+            )}
 
-          <details className="group rounded-2xl border border-slate-800 bg-slate-950/40">
-            <summary className="flex min-h-[48px] cursor-pointer select-none items-center justify-between px-4 text-sm font-semibold text-slate-200">
-              Nâng cao
-              <span className="text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true">
-                ▼
-              </span>
-            </summary>
-            <div className="space-y-6 px-4 pb-4 pt-2">
-              <SensitivitySliders thresholds={props.thresholds} onThresholdsChange={props.onThresholdsChange} />
-
-              <div className="lg:hidden">{props.measurements}</div>
-
-              {mode === 'personal' && view === 'front' && (
-                <RulerCalibration
-                  focalCalibrated={props.focalCalibrated}
-                  canMeasureIris={props.canMeasureIris}
-                  onCalibrateFocal={props.onCalibrateFocal}
-                />
-              )}
-
+            <Section title="Camera">
               <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-200">Nhật ký sự kiện</span>
-                  <button
-                    type="button"
-                    onClick={props.onResetStats}
-                    title="Xóa đồng hồ và số lần cảnh báo, bắt đầu đếm lại từ đầu"
-                    className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-200 hover:bg-slate-700"
-                  >
-                    ↺ Đặt lại thống kê
-                  </button>
-                </div>
-                <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
-                  {props.logs.map((log) => (
-                    <div
-                      key={log.id}
-                      className={
-                        log.type === 'alert'
-                          ? 'font-semibold text-rose-400'
-                          : log.type === 'success'
-                            ? 'text-emerald-400'
-                            : 'text-slate-400'
-                      }
-                    >
-                      [{log.timestamp}] {log.message}
-                    </div>
-                  ))}
-                </div>
+                {!props.isCameraRunning ? (
+                  <p className="text-slate-400">Bật camera để thấy danh sách camera.</p>
+                ) : (
+                  props.cameraOptions.length > 1 && (
+                    <CameraPicker options={props.cameraOptions} activeDeviceId={props.activeDeviceId} onSelect={props.onSelectDevice} />
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={props.onSwitchFacing}
+                  className="flex min-h-[48px] w-full items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
+                >
+                  {props.isCameraRunning
+                    ? `🔄 Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
+                    : `🔄 Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
+                </button>
+                <Toggle label="🪞 Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
               </div>
+            </Section>
 
-              {mode === 'classroom' && <ClassroomExplainer />}
-            </div>
-          </details>
-        </div>
+            <Section title="Cảnh báo">
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1 text-sm text-slate-300">⏱️ Sai tư thế liên tục bao lâu mới cảnh báo</div>
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Độ trễ cảnh báo">
+                    {DELAY_CHOICES.map((delay) => (
+                      <button
+                        key={delay}
+                        type="button"
+                        role="radio"
+                        aria-checked={props.delaySeconds === delay}
+                        onClick={() => props.onDelayChange(delay)}
+                        className={`${choiceClass(props.delaySeconds === delay)} text-center font-semibold`}
+                      >
+                        {delay} giây
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Toggle label="🔔 Beep" checked={props.soundEnabled} onChange={props.onToggleSound} />
+                <Toggle label="🗣️ Giọng nói" checked={props.speechEnabled} onChange={props.onToggleSpeech} />
+                <AudioSettingsPanel
+                  volume={props.volume}
+                  soundEnabled={props.soundEnabled}
+                  speechEnabled={props.speechEnabled}
+                  onVolumeChange={props.onVolumeChange}
+                />
+              </div>
+            </Section>
+
+            <details className="group rounded-2xl border border-slate-800 bg-slate-950/40">
+              <summary className="flex min-h-[48px] cursor-pointer select-none items-center justify-between px-4 text-sm font-semibold text-slate-200">
+                Nâng cao
+                <span className="text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true">
+                  ▼
+                </span>
+              </summary>
+              <div className="space-y-6 px-4 pb-4 pt-2">
+                <SensitivitySliders thresholds={props.thresholds} onThresholdsChange={props.onThresholdsChange} />
+
+                <div className="lg:hidden">{props.measurements}</div>
+
+                {mode === 'personal' && view === 'front' && (
+                  <RulerCalibration
+                    focalCalibrated={props.focalCalibrated}
+                    canMeasureIris={props.canMeasureIris}
+                    onCalibrateFocal={props.onCalibrateFocal}
+                  />
+                )}
+
+                <div className="space-y-2 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-200">Nhật ký sự kiện</span>
+                    <button
+                      type="button"
+                      onClick={props.onResetStats}
+                      title="Xóa đồng hồ và số lần cảnh báo, bắt đầu đếm lại từ đầu"
+                      className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-200 hover:bg-slate-700"
+                    >
+                      ↺ Đặt lại thống kê
+                    </button>
+                  </div>
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
+                    {props.logs.map((log) => (
+                      <div
+                        key={log.id}
+                        className={
+                          log.type === 'alert'
+                            ? 'font-semibold text-rose-400'
+                            : log.type === 'success'
+                              ? 'text-emerald-400'
+                              : 'text-slate-400'
+                        }
+                      >
+                        [{log.timestamp}] {log.message}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {mode === 'classroom' && <ClassroomExplainer />}
+              </div>
+            </details>
+          </div>
+        )}
       </div>
     </dialog>
   );

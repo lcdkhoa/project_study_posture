@@ -32,14 +32,13 @@ import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
 import { defaultAlertSynthesizer } from '@/modules/posture/services/alert-synthesizer.ts';
-import {
-  FAILURE_MESSAGES,
-  advisoryFromBaseline,
-  advisoryMessage,
-} from '@/modules/posture/services/calibration-guide.ts';
+import { FAILURE_MESSAGES, advisoryMessage } from '@/modules/posture/services/calibration-guide.ts';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
 import type { CameraView } from '@/modules/vision/types/vision.types.ts';
 import type { EvaluationResult } from '@/modules/posture/types/posture.types.ts';
+
+// How long a camera notice stays in the status strip
+const NOTICE_SECONDS = 6;
 
 export default function LiveMonitoringPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -84,6 +83,25 @@ export default function LiveMonitoringPage() {
     : rawCameraError;
   const isCameraRunning = isCameraActive && !cameraInterrupted;
   const [isPaused, setIsPaused] = useState(false);
+  // Read after an await (the tilt-sensor wait), when the state captured by the tap may be stale
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+
+  // Short on-screen notice (camera changed, saved camera missing): the event log is hidden in
+  // Cài đặt › Nâng cao, so these also show for a few seconds in the status strip
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = useCallback((message: string) => {
+    setNotice(message);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setNotice(null), NOTICE_SECONDS * 1000);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    },
+    []
+  );
 
   // Tilt sensor for the "stand the phone up" step; the overlay reads it a few times a second
   const { rollRef, requestAccess: requestRollAccess } = useDeviceRoll();
@@ -98,7 +116,8 @@ export default function LiveMonitoringPage() {
     setMaxPoses,
   } = usePoseLandmarker();
 
-  // Optional second model: eye-to-screen distance in cm from the iris size
+  // Optional second model: iris size gives the face-to-phone distance (the close-to-notebook
+  // check compares it with the calibration; the cm value is shown for reference only)
   const { isAvailable: isIrisAvailable, loadModel: loadIrisModel, measureIrisPx } = useIrisDistance();
 
   // Session Telemetry Hook
@@ -180,7 +199,7 @@ export default function LiveMonitoringPage() {
     if (isAiLoaded) void setMaxPoses(mode === 'personal' ? 1 : 6);
   }, [isAiLoaded, mode, setMaxPoses]);
 
-  // Apply saved settings once they arrive from the server
+  // Apply saved settings once they have been read from this device (localStorage)
   const settingsAppliedRef = useRef(false);
   useEffect(() => {
     if (!settingsLoaded || settingsAppliedRef.current) return;
@@ -207,8 +226,11 @@ export default function LiveMonitoringPage() {
   }, [activeDeviceId, activeFacing, setIsMirrored, updateSettings]);
 
   useEffect(() => {
-    if (cameraFellBack) addLog('Không tìm thấy camera đã chọn lần trước, đang dùng camera mặc định.', 'info');
-  }, [cameraFellBack, addLog]);
+    if (!cameraFellBack) return;
+    const message = 'Không tìm thấy camera đã chọn lần trước, đang dùng camera mặc định.';
+    addLog(message, 'info');
+    showNotice(message);
+  }, [cameraFellBack, addLog, showNotice]);
 
   const cameraKeyRef = useRef<string | null>(null);
   // Reuse the saved calibration of this camera placement and camera: no need to calibrate every time
@@ -222,9 +244,11 @@ export default function LiveMonitoringPage() {
     cameraKeyRef.current = key;
     const saved = settings.personalBaselines[view];
     if (saved?.cameraDeviceId && activeDeviceId && saved.cameraDeviceId !== activeDeviceId) {
-      addLog('Đã đổi camera, hãy hiệu chuẩn lại tư thế.', 'info');
+      const message = 'Đã đổi camera, hãy hiệu chuẩn lại tư thế.';
+      addLog(message, 'info');
+      showNotice(message);
     }
-  }, [settingsLoaded, view, activeDeviceId, settings.personalBaselines, setBaseline, addLog]);
+  }, [settingsLoaded, view, activeDeviceId, settings.personalBaselines, setBaseline, addLog, showNotice]);
 
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);
@@ -336,7 +360,12 @@ export default function LiveMonitoringPage() {
   const handleStartCalibration = useCallback(() => {
     if (isPaused) return;
     defaultAlertSynthesizer.unlock();
-    void requestRollAccess().then((hasTiltSensor) => startCalibration(hasTiltSensor));
+    void requestRollAccess().then((hasTiltSensor) => {
+      // The sensor wait takes up to ~1 s: the student may have paused or left the app meanwhile
+      if (isPausedRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      startCalibration(hasTiltSensor);
+    });
   }, [isPaused, requestRollAccess, startCalibration]);
 
   const handleStartClassroomCalibration = useCallback(() => {
@@ -518,7 +547,8 @@ export default function LiveMonitoringPage() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const isCalibrated = baseline.calibrated && baseline.view === view;
-  const status = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused, isCalibrating });
+  const baseStatus = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused, isCalibrating });
+  const status = notice ? { ...baseStatus, detail: notice } : baseStatus;
   // While building up to an alert, show how long the deviation has lasted (personal mode)
   const violationSeconds =
     !isPaused && mode === 'personal' && lastResult.hasViolation ? lastResult.violationDuration : undefined;

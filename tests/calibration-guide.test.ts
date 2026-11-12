@@ -94,12 +94,28 @@ test('sensor never reports: skips leveling', () => {
   assert.ok(voices(r.events).includes('calib-start'));
 });
 
-test('leveling times out', () => {
+test('leveling times out: goes on to the countdown without the level check', () => {
   const { state } = startCalibrationState('front', true);
-  const r = run(state, CFG.positioningTimeoutSeconds + 1, metrics(), undefined, 10);
-  assert.equal(r.state.phase, 'failed');
-  assert.equal(r.state.failure, 'not-level');
+  const r = run(state, CFG.positioningTimeoutSeconds + 0.5, metrics(), undefined, 10);
+  assert.equal(r.state.phase, 'countdown');
+  assert.equal(r.state.levelChecked, false);
+  assert.equal(r.state.levelSkipped, true);
+  assert.equal(r.state.failure, undefined);
   assert.ok(voices(r.events).filter((c) => c === 'calib-level').length >= 3, 'the prompt repeats');
+  assert.equal(voices(r.events).at(-1), 'calib-start');
+  assert.ok(!r.events.some((e) => e.type === 'failed' || e.type === 'level-ok'));
+
+  // The baseline is saved as unchecked, so the shoulder advice keeps the camera-level hint
+  const sampling = toSampling(r.state, metrics());
+  const done = run(sampling, CFG.sampleSeconds + 0.2, metrics());
+  const completed = done.events.find((e) => e.type === 'completed');
+  assert.ok(completed && completed.type === 'completed');
+  assert.equal(completed.baseline.levelChecked, false);
+});
+
+test('a retry after a skipped level check starts with a clean state', () => {
+  const { state } = startCalibrationState('front', true);
+  assert.equal(state.levelSkipped, false);
 });
 
 test('countdown ticks only after the instruction, then positions', () => {

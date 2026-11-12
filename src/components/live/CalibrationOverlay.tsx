@@ -35,7 +35,7 @@ export function CalibrationOverlay({
   onClose,
   onSkipCountdown,
 }: CalibrationOverlayProps) {
-  const { phase, issue, failure, restarts, view, advisory, levelChecked } = calibration;
+  const { phase, issue, failure, restarts, view, advisory, levelChecked, levelSkipped } = calibration;
   if (phase === 'idle') return null;
 
   let tone = 'bg-indigo-950/90 border-indigo-500/60 text-indigo-100';
@@ -81,6 +81,11 @@ export function CalibrationOverlay({
         <div className="min-w-[12rem] flex-1">
           <div className="font-bold text-lg uppercase tracking-wider">{title}</div>
           <div className="text-base opacity-95 mt-0.5">{body}</div>
+          {levelSkipped && (phase === 'countdown' || phase === 'positioning' || phase === 'sampling') && (
+            <div className="text-base mt-1 text-amber-200">
+              ⚠️ Đã bỏ qua bước kiểm tra máy thẳng vì máy vẫn nghiêng. Kết quả hiệu chuẩn có thể kém chính xác.
+            </div>
+          )}
           {isGuidanceMuted && phase !== 'done' && (
             <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật giọng nói và âm lượng để nghe hướng dẫn</div>
           )}

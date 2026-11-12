@@ -95,7 +95,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     icon: '✅',
     title: personal ? 'TƯ THẾ CHUẨN' : 'LỚP HỌC ỔN ĐỊNH',
     detail: personal
-      ? 'Tư thế đầu, vai và khoảng cách mắt đang ổn'
+      ? 'Tư thế đầu, vai và độ cúi sát vở đang ổn'
       : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt',
   };
 }

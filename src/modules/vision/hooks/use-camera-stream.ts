@@ -123,6 +123,26 @@ export function useCameraStream(initialMirrored: boolean = true) {
     [stopTracks, refreshDevices]
   );
 
+  // The picture's real shape for the framing guide: rotating the phone swaps the video's width and
+  // height without reopening the stream, so follow the element's resize event, not only the track settings
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isActive || !video) return;
+    const update = () => {
+      const width = video.videoWidth;
+      const height = video.videoHeight;
+      if (!width || !height) return;
+      setResolution((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
+    };
+    update();
+    video.addEventListener('resize', update);
+    video.addEventListener('loadedmetadata', update);
+    return () => {
+      video.removeEventListener('resize', update);
+      video.removeEventListener('loadedmetadata', update);
+    };
+  }, [isActive, stream]);
+
   const startCamera = useCallback(
     (initialPrefs?: CameraPreferences) => openStream(initialPrefs ?? prefs),
     [openStream, prefs]

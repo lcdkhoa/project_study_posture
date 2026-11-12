@@ -131,7 +131,7 @@ export function PersonalTelemetryPanel({
             note="Camera thấy độ nghiêng của thân, không đo được độ cong (gù) của cột sống. Gù chỉ đo được trên phim X-quang."
           />
           <p className="text-xs text-slate-500">
-            Từ bên hông không đo được khoảng cách mắt–màn hình và độ lệch vai. Dùng camera chính diện cho các số đo đó.
+            Từ bên hông không đo được mặt lại gần máy (cúi sát vở) và độ lệch vai. Dùng camera chính diện cho các số đo đó.
           </p>
         </>
       ) : (

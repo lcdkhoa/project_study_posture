@@ -49,6 +49,32 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
 };
 
 /**
+ * Limits used by the guided calibration (values in DEFAULT_CALIBRATION_CONFIG,
+ * calibration-guide.ts). None comes from a standard: all are group-chosen and must be
+ * checked by experiment with real students and phones.
+ */
+export type CalibrationLimitKey = 'maxRollDeg' | 'maxUprightNeckDeg' | 'maxUprightTrunkDeg' | 'countdownSeconds';
+
+export const CALIBRATION_SOURCES: Record<CalibrationLimitKey, ThresholdSource> = {
+  maxRollDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): máy nghiêng 3° chỉ làm đường vai đo được lệch khoảng 3°, nhỏ hơn nhiều so với mốc 8° của lời khuyên lệch vai, và dễ đạt được khi dựa điện thoại vào sách hoặc hộp bút.',
+  },
+  maxUprightNeckDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): góc bên hông là đường vai → tai so với phương thẳng đứng trên ảnh 2D, đã gồm cả độ ngả của thân; KHÔNG phải góc cúi cổ so với thân của RULA nên không so trực tiếp với các mốc RULA. 30° là mức "rõ ràng đang cúi", chừa chỗ cho việc nhìn xuống vở khi vẫn ngồi thẳng; khi ghi vượt mức này thì không nhận làm tư thế chuẩn.',
+  },
+  maxUprightTrunkDeg: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): đường hông → vai so với phương thẳng đứng trên ảnh 2D. 20° mượn biên của mức thân gập 0–20° trong RULA (McAtamney & Corlett, 1993) làm mức "rõ ràng đang gập lưng", không phải ngưỡng ngồi thẳng đã được kiểm chứng.',
+  },
+  countdownSeconds: {
+    basis: 'engineering',
+    note: 'Ngưỡng kỹ thuật (nhóm tự chọn, cần thực nghiệm): câu hướng dẫn calib-start.mp3 dài khoảng 5,4 giây; đếm ngược 7 giây để câu nói không bị cắt, tiếng bíp đếm chỉ bắt đầu từ giây thứ 5, và em có thời gian đặt máy, về chỗ, ngồi xuống.',
+  },
+};
+
+/**
  * RULA neck posture score from flexion relative to the upright head (McAtamney & Corlett, 1993):
  * 0-10 deg = 1, 10-20 deg = 2, > 20 deg = 3, any extension = 4.
  * Extension is only counted beyond a small margin so measurement noise around 0 is not scored as 4.
