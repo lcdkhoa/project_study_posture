@@ -37,6 +37,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
   const [error, setError] = useState<string | null>(null);
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [prefs, setPrefs] = useState<CameraPreferences>({ facing: 'user' });
+  const [interrupted, setInterrupted] = useState<boolean>(false);
+  const prefsRef = useRef<CameraPreferences>({ facing: 'user' });
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
 
   const stopTracks = useCallback(() => {
@@ -65,6 +67,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
       }
 
       setError(null);
+      setInterrupted(false);
       stopTracks();
       try {
         let mediaStream: MediaStream;
@@ -87,6 +90,12 @@ export function useCameraStream(initialMirrored: boolean = true) {
         }
 
         streamRef.current = mediaStream;
+        // A call or another app taking the camera ends the track without any error
+        mediaStream.getVideoTracks().forEach((track) => {
+          track.addEventListener('ended', () => {
+            if (streamRef.current === mediaStream) setInterrupted(true);
+          });
+        });
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
           await videoRef.current.play();
@@ -97,6 +106,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
           setResolution({ width: settings.width, height: settings.height });
         }
 
+        prefsRef.current = nextPrefs;
         setPrefs(nextPrefs);
         setStream(mediaStream);
         setIsActive(true);
@@ -165,6 +175,22 @@ export function useCameraStream(initialMirrored: boolean = true) {
     return () => md.removeEventListener('devicechange', onChange);
   }, [refreshDevices]);
 
+  // Returning to the tab: reopen an ended camera, or resume a video the browser paused
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const current = streamRef.current;
+      if (!current) return;
+      if (current.getVideoTracks().some((t) => t.readyState === 'ended')) {
+        openStream(prefsRef.current).catch(() => undefined);
+      } else if (videoRef.current?.paused) {
+        videoRef.current.play().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [openStream]);
+
   // Cleanup on unmount
   useEffect(() => stopTracks, [stopTracks]);
 
@@ -173,6 +199,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
     stream,
     isActive,
     isMirrored,
+    interrupted,
     error,
     devices,
     prefs,

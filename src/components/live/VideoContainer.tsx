@@ -25,6 +25,8 @@ interface VideoContainerProps {
   isLargeView: boolean;
   videoAspect?: { width: number; height: number } | null;
   errorText?: string | null;
+  isPaused: boolean;
+  onTogglePause: () => void;
   onStartCamera: () => void;
   onStartCalibration: () => void;
   onCancelCalibration: () => void;
@@ -103,6 +105,8 @@ export function VideoContainer({
   isLargeView,
   videoAspect,
   errorText,
+  isPaused,
+  onTogglePause,
   onStartCamera,
   onStartCalibration,
   onCancelCalibration,
@@ -240,7 +244,17 @@ export function VideoContainer({
         )}
 
         {/* Live Posture Banner Overlay (the calibration panel takes its place) */}
-        {isActive && !showCalibration && (
+        {isActive && isPaused && (
+          <div className="absolute top-4 left-4 right-4 flex items-center gap-3 px-4 py-3 rounded-xl backdrop-blur-md border z-20 bg-slate-900/90 border-slate-600 text-slate-200">
+            <span className="text-2xl">⏸</span>
+            <div>
+              <div className="font-bold text-xs sm:text-sm uppercase tracking-wider">ĐANG TẠM DỪNG</div>
+              <div className="text-xs opacity-90">Máy không đo và không cảnh báo. Bấm Tiếp tục để học tiếp.</div>
+            </div>
+          </div>
+        )}
+
+        {isActive && !isPaused && !showCalibration && (
           <div
             className={`absolute top-4 left-4 right-4 flex items-center justify-between px-4 py-3 rounded-xl backdrop-blur-md border z-20 transition-all ${bannerClass}`}
           >
@@ -400,6 +414,13 @@ export function VideoContainer({
               disabled={!isActive || isCalibrating}
             />
           )}
+          <ControlButton
+            icon={isPaused ? '▶' : '⏸'}
+            label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
+            caption="Dừng đo và cảnh báo khi em nghỉ giải lao. Camera vẫn mở"
+            onClick={onTogglePause}
+            disabled={!isActive}
+          />
           <ControlButton
             icon="🪞"
             label="Lật gương"

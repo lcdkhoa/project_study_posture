@@ -93,7 +93,7 @@ export function usePostureEvaluator(initialOptions?: {
   }, []);
 
   const speak = useCallback((clip: keyof typeof ALERT_PHRASES, options: AudioOptions) => {
-    if (options.speechEnabled) defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
+    if (options.speechEnabled) void defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
   }, []);
 
   const resetMeasurements = useCallback(() => {

@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { AlertSynthesizer } from '../src/modules/posture/services/alert-synthesizer.ts';
+
+function makeFakes(fetchResult: ArrayBuffer | null = null) {
+  const calls = { resume: 0, primeSpeech: 0, fetchClip: 0, spoken: [] as string[], started: 0 };
+  const node = () => ({
+    connect() {},
+    disconnect() {},
+    start() {
+      calls.started++;
+    },
+    stop() {},
+    onended: null as null | (() => void),
+    buffer: null,
+    frequency: { setValueAtTime() {} },
+    gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+  });
+  const ctx = {
+    state: 'suspended',
+    currentTime: 0,
+    destination: {},
+    resume() {
+      calls.resume++;
+      return Promise.resolve();
+    },
+    createBuffer: () => ({}),
+    createBufferSource: node,
+    createGain: node,
+    createOscillator: node,
+    decodeAudioData: () => Promise.resolve({ duration: 1 }),
+  };
+  const deps = {
+    createContext: () => ctx as unknown as AudioContext,
+    fetchClip: async () => {
+      calls.fetchClip++;
+      return fetchResult;
+    },
+    speak: (text: string) => {
+      calls.spoken.push(text);
+    },
+    primeSpeech: () => {
+      calls.primeSpeech++;
+    },
+  };
+  return { calls, deps };
+}
+
+test('unlock resumes the context once and primes speech', () => {
+  const { calls, deps } = makeFakes();
+  const synth = new AlertSynthesizer(5000, deps);
+  synth.unlock();
+  synth.unlock();
+  assert.ok(calls.resume >= 1);
+  assert.equal(calls.primeSpeech, 1);
+});
+
+test('playVoice falls back once and remembers missing clip', async () => {
+  const { calls, deps } = makeFakes(null);
+  const synth = new AlertSynthesizer(5000, deps);
+  await synth.playVoice('generic', 'fallback text');
+  assert.deepEqual(calls.spoken, ['fallback text']);
+  assert.equal(calls.fetchClip, 1);
+  await synth.playVoice('generic', 'fallback text');
+  assert.equal(calls.fetchClip, 1);
+  assert.deepEqual(calls.spoken, ['fallback text', 'fallback text']);
+});
+
+test('playVoice plays a decoded clip and caches it', async () => {
+  const { calls, deps } = makeFakes(new ArrayBuffer(8));
+  const synth = new AlertSynthesizer(5000, deps);
+  await synth.playVoice('generic', 'x');
+  await synth.playVoice('generic', 'x');
+  assert.equal(calls.fetchClip, 1);
+  assert.equal(calls.started, 2);
+  assert.equal(calls.spoken.length, 0);
+});
+
+test('triggerFeedback is rate limited to one alert per 5 s', () => {
+  const { deps } = makeFakes();
+  const synth = new AlertSynthesizer(5000, deps);
+  const opts = { playSound: false, speak: false };
+  assert.equal(synth.triggerFeedback('x', opts), true);
+  assert.equal(synth.triggerFeedback('x', opts), false);
+});

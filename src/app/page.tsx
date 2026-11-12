@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { Header } from '@/components/layout/Header.tsx';
 import { VideoContainer } from '@/components/live/VideoContainer.tsx';
 import { PersonalTelemetryPanel } from '@/components/personal/PersonalTelemetryPanel.tsx';
@@ -19,6 +19,8 @@ import {
 } from '@/modules/vision/services/iris-distance.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
+import { useWakeLock } from '@/modules/device/use-wake-lock.ts';
+import { elapsedForFrame } from '@/lib/frame-time.ts';
 import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
@@ -48,7 +50,8 @@ export default function LiveMonitoringPage() {
     videoRef,
     isActive: isCameraActive,
     isMirrored,
-    error: cameraError,
+    error: rawCameraError,
+    interrupted: cameraInterrupted,
     devices: cameraDevices,
     prefs: cameraPrefs,
     resolution: cameraResolution,
@@ -57,6 +60,13 @@ export default function LiveMonitoringPage() {
     selectDevice,
     setIsMirrored,
   } = useCameraStream(true);
+
+  // An interrupted camera (call, other app) shows the start screen again
+  const cameraError = cameraInterrupted
+    ? 'Camera đã dừng (có cuộc gọi hoặc app khác dùng camera). Bấm "Bật camera" để mở lại.'
+    : rawCameraError;
+  const isCameraRunning = isCameraActive && !cameraInterrupted;
+  const [isPaused, setIsPaused] = useState(false);
 
   const {
     isLoaded: isAiLoaded,
@@ -239,8 +249,39 @@ export default function LiveMonitoringPage() {
     [setMode, resetEvaluator, addLog]
   );
 
+  // Calibration buttons are taps too: unlock audio first so the voice guidance is heard
+  const handleStartCalibration = useCallback(() => {
+    defaultAlertSynthesizer.unlock();
+    startCalibration();
+  }, [startCalibration]);
+
+  const handleStartClassroomCalibration = useCallback(() => {
+    defaultAlertSynthesizer.unlock();
+    startClassroomCalibration();
+  }, [startClassroomCalibration]);
+
+  const handleTogglePause = useCallback(() => {
+    // Drop the running violation timer so a stale one does not fire right after resuming
+    if (!isPaused && mode === 'personal') resetEvaluator();
+    setIsPaused(!isPaused);
+  }, [isPaused, mode, resetEvaluator]);
+
+  // The app cannot be calibrated while hidden (the student has left the frame)
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') cancelCalibration();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [cancelCalibration]);
+
+  useWakeLock(isCameraRunning && isAiLoaded && !isPaused);
+
   // Start camera and load AI model
   const handleStart = async () => {
+    // Must stay before any await: browsers only honor audio started inside the tap
+    defaultAlertSynthesizer.unlock();
+    setIsPaused(false);
     addLog('Đang nạp mô hình AI MediaPipe PoseLandmarker...', 'info');
     const model = await loadModel();
     if (!model) {
@@ -268,15 +309,22 @@ export default function LiveMonitoringPage() {
 
   // Main animation frame loop
   useEffect(() => {
-    if (!isCameraActive || !isAiLoaded) return;
+    if (!isCameraRunning || !isAiLoaded) return;
 
     let isMounted = true;
+    lastTimeRef.current = performance.now();
+
+    if (isPaused) {
+      // Camera stays open; nothing is detected, evaluated or drawn
+      canvasRef.current?.getContext('2d')?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      return;
+    }
 
     const processFrame = () => {
       if (!isMounted) return;
 
       const now = performance.now();
-      const dt = Math.min(0.5, (now - lastTimeRef.current) / 1000);
+      const dt = elapsedForFrame(lastTimeRef.current, now);
       lastTimeRef.current = now;
 
       const video = videoRef.current;
@@ -341,7 +389,8 @@ export default function LiveMonitoringPage() {
       }
     };
   }, [
-    isCameraActive,
+    isCameraRunning,
+    isPaused,
     isAiLoaded,
     isMirrored,
     mode,
@@ -360,7 +409,7 @@ export default function LiveMonitoringPage() {
   // Status text for Header
   let statusText = 'Chưa bật Camera';
   if (isLoadingAi) statusText = 'Đang nạp AI WASM...';
-  else if (isCameraActive && isAiLoaded) statusText = 'AI Đang Giám Sát';
+  else if (isCameraRunning && isAiLoaded) statusText = isPaused ? 'Đang tạm dừng' : 'AI Đang Giám Sát';
   else if (cameraError || aiError) statusText = 'Lỗi Khởi Động';
 
   const isLargeView = settings.largeView;
@@ -371,7 +420,7 @@ export default function LiveMonitoringPage() {
         mode={mode}
         onModeChange={handleModeChange}
         statusText={statusText}
-        isAiRunning={isCameraActive && isAiLoaded}
+        isAiRunning={isCameraRunning && isAiLoaded && !isPaused}
         soundEnabled={soundEnabled}
         onToggleSound={(v) => updateSettings({ soundAlertEnabled: v })}
         speechEnabled={speechEnabled}
@@ -388,7 +437,9 @@ export default function LiveMonitoringPage() {
           <VideoContainer
             videoRef={videoRef}
             canvasRef={canvasRef}
-            isActive={isCameraActive}
+            isActive={isCameraRunning}
+            isPaused={isPaused}
+            onTogglePause={handleTogglePause}
             isLoadingAi={isLoadingAi}
             isMirrored={isMirrored}
             mode={mode}
@@ -405,10 +456,10 @@ export default function LiveMonitoringPage() {
             videoAspect={cameraResolution}
             errorText={cameraError || aiError}
             onStartCamera={handleStart}
-            onStartCalibration={startCalibration}
+            onStartCalibration={handleStartCalibration}
             onViewChange={handleViewChange}
             isClassroomCalibrating={isClassroomCalibrating}
-            onStartClassroomCalibration={startClassroomCalibration}
+            onStartClassroomCalibration={handleStartClassroomCalibration}
             onToggleMirror={handleToggleMirror}
             onSwitchFacing={handleSwitchFacing}
             onSelectDevice={handleSelectDevice}
