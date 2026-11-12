@@ -12,7 +12,7 @@
 | `classroom.mp3` ✅ | Chế độ Lớp học, có học sinh ngồi sai | Các em chú ý tư thế ngồi nhé |
 | `good-job.mp3` ✅ | Em đã sửa lại tư thế sau khi bị nhắc (tối đa 1 lần/20 giây) | Tốt lắm, giữ tư thế này nhé |
 | `calib-level.mp3` ✅ | Hiệu chuẩn: máy đang nghiêng, nhắc lại mỗi vài giây | Hãy dựng điện thoại thẳng đứng |
-| `calib-start.mp3` ✅ | Hiệu chuẩn: bắt đầu đếm ngược để em về chỗ | Về chỗ ngồi, ngồi thẳng lưng, nhìn vào vở. Bắt đầu sau năm giây |
+| `calib-start.mp3` ✅ | Hiệu chuẩn: bắt đầu đếm ngược để em về chỗ | Về chỗ ngồi, ngồi thẳng lưng, nhìn vào vở. Bắt đầu sau bảy giây (file hiện có vẫn nói "năm giây", nên thu lại) |
 | `calib-hold.mp3` ✅ | Hiệu chuẩn: bắt đầu ghi tư thế | Giữ yên ba giây |
 | `calib-done.mp3` ✅ | Hiệu chuẩn xong | Đã ghi nhớ tư thế chuẩn của em |
 | `calib-retry.mp3` ✅ | Hiệu chuẩn: không thấy em trong khung hình | Chưa thấy rõ em, hãy ngồi vào giữa khung hình rồi thử lại |

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "./globals.css";
+import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister.tsx";
 
 export const metadata: Metadata = {
   title: "AI Posture Guard",
@@ -24,6 +25,7 @@ export default function RootLayout({
     <html lang="vi" className="dark">
       <body className="antialiased bg-slate-950 text-slate-100">
         {children}
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
