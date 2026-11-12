@@ -7,6 +7,7 @@ import {
   checkFraming,
   finishCalibration,
   advisoryFromBaseline,
+  advisoryMessage,
   isCalibrationDisplayChanged,
   type CalibrationState,
   type CalibrationEvent,
@@ -17,6 +18,7 @@ const DT = 1 / 30;
 
 function metrics(overrides: Partial<PoseMetrics> = {}): PoseMetrics {
   return {
+    hasBothShoulders: true,
     shoulderWidth: 0.35,
     shoulderAngleDeg: 2,
     shoulderTiltSignedDeg: 2,
@@ -202,4 +204,11 @@ test('display only changes when the countdown second, phase or issue changes', (
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, phase: 'positioning' }), true);
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, restarts: 1 }), true);
   assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, failure: 'moving' }), true);
+});
+
+test('advisoryMessage drops the camera-level hint once the level was checked', () => {
+  const a = { shoulderAsymmetryDeg: 6 };
+  assert.ok(!advisoryMessage(a, true).includes('kiểm tra camera'));
+  assert.ok(advisoryMessage(a, false).includes('kiểm tra camera'));
+  assert.ok(advisoryMessage(a, true).includes('khám sàng lọc'));
 });

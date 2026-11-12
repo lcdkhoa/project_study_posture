@@ -18,7 +18,6 @@ export const DEFAULT_THRESHOLDS: PostureThresholds = {
   minHeadHeightPct: 85,
   maxNeckFlexionDeg: 20,
   maxTrunkFlexionDeg: 20,
-  minEyeDistanceCm: 50,
   maxProximityRatio: 125,
 };
 
@@ -31,13 +30,9 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
     basis: 'standard',
     note: 'RULA/REBA: thân gập 0–20° và 20–60° là hai mức điểm khác nhau; mốc 20° lấy từ thang này.',
   },
-  minEyeDistanceCm: {
-    basis: 'standard',
-    note: 'OSHA Computer Workstations eTool: khoảng cách nhìn màn hình nên từ 50–100 cm.',
-  },
   maxProximityRatio: {
     basis: 'engineering',
-    note: 'Chỉ dùng khi chưa đo được cm. Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc hiệu chuẩn.',
+    note: 'Cúi sát vở: tỉ lệ cỡ mặt so với lúc hiệu chuẩn (theo mống mắt, hoặc cỡ vai khi chưa có). Theo mô hình camera lỗ kim, 125% nghĩa là còn 1/1,25 = 80% khoảng cách lúc ngồi thẳng. Camera đo khoảng cách tới điện thoại chứ không phải tới vở nên chỉ so sánh với lúc hiệu chuẩn. Các nghiên cứu cận thị học đường (tổng quan 2021, PubMed 34622560; học sinh Úc 2008, PubMed 18579757) chỉ nêu mối liên quan với đọc gần dưới khoảng 30 cm, không có chuẩn nào cho khoảng cách tương đối: nhóm tự chọn, cần thực nghiệm.',
   },
   maxShoulderAngle: {
     basis: 'engineering',

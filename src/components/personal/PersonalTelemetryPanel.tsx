@@ -67,13 +67,6 @@ function MetricBar({ title, value, fillPercent, isBad, limitText, statusText, so
   );
 }
 
-const DISTANCE_SOURCE_LABEL = {
-  iris: 'đo theo mống mắt',
-  scaled: 'ước theo cỡ vai so với lúc hiệu chuẩn',
-  relative: 'chưa có số đo cm',
-  none: '',
-} as const;
-
 export function PersonalTelemetryPanel({
   evalResult,
   baseline,
@@ -130,7 +123,7 @@ export function PersonalTelemetryPanel({
 
       {advisory && view === 'front' && (
         <p className="text-xs text-sky-100 bg-sky-950/50 border border-sky-500/30 rounded-xl p-3">
-          ℹ️ {advisoryMessage(advisory)}
+          ℹ️ {advisoryMessage(advisory, baseline.levelChecked ?? false)}
         </p>
       )}
 
@@ -163,33 +156,23 @@ export function PersonalTelemetryPanel({
       ) : (
         <>
           <MetricBar
-            title="Khoảng cách mắt – màn hình"
-            value={
-              t?.eyeDistanceCm !== undefined
-                ? `${t.eyeDistanceCm} cm`
-                : t?.proximityPct !== undefined
-                  ? `${t.proximityPct}%`
-                  : '—'
-            }
-            fillPercent={
-              t?.eyeDistanceCm !== undefined
-                ? (t.eyeDistanceCm / 100) * 100
-                : t?.proximityPct !== undefined
-                  ? 100 - (t.proximityPct - 100) * 2
-                  : 0
-            }
+            title="Mặt lại gần máy (so với lúc hiệu chuẩn)"
+            value={t?.proximityPct !== undefined ? `${t.proximityPct}%` : '—'}
+            fillPercent={t?.proximityPct !== undefined ? (t.proximityPct - 100) * 2 : 0}
             isBad={!!t?.isTooClose}
-            limitText={
-              t?.eyeDistanceCm !== undefined || t?.distanceSource === 'none'
-                ? `Tối thiểu ${thresholds.minEyeDistanceCm} cm`
-                : `Ngưỡng: > ${thresholds.maxProximityRatio}% cỡ vai lúc hiệu chuẩn`
+            limitText={`Cúi sát vở khi > ${thresholds.maxProximityRatio}% so với lúc ngồi thẳng`}
+            statusText={
+              t?.isTooClose
+                ? 'Cúi sát vở!'
+                : t?.eyeDistanceCm !== undefined
+                  ? `(~${t.eyeDistanceCm} cm, tham khảo)`
+                  : ''
             }
-            statusText={t?.isTooClose ? 'Quá gần!' : t ? DISTANCE_SOURCE_LABEL[t.distanceSource] : ''}
-            source={t?.eyeDistanceCm !== undefined || t?.distanceSource === 'none' ? 'minEyeDistanceCm' : 'maxProximityRatio'}
+            source="maxProximityRatio"
             note={
-              focalCalibrated
-                ? undefined
-                : 'Số cm đang dùng góc nhìn camera giả định 60°, sai số có thể lớn. Hiệu chỉnh bằng thước ở bên dưới để chính xác hơn.'
+              t?.eyeDistanceCm !== undefined && !focalCalibrated
+                ? 'Số cm chỉ tham khảo: máy đang dùng góc nhìn camera giả định 60°, sai số có thể lớn.'
+                : undefined
             }
           />
           <MetricBar

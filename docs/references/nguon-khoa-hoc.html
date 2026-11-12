@@ -168,6 +168,13 @@
     <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/26244865/">PubMed 26244865</a></p>
   </div>
 
+  <div class="card">
+    <h3><span class="tag t-warn">Cần kiểm tra thêm</span>Khoảng cách đọc dưới khoảng 30 cm và cận thị ở học sinh</h3>
+    <p>Tìm qua công cụ tìm kiếm (chưa mở được trang tóm tắt để đối chiếu từng chi tiết). Một tổng quan hệ thống năm 2021 về nhìn gần và cận thị cho biết nhiều nghiên cứu xem khoảng cách làm việc dưới khoảng 30 cm và nhìn gần liên tục trên 30 phút là yếu tố nguy cơ; cũng nhận xét cần đo hành vi nhìn gần khách quan hơn. Một nghiên cứu ở học sinh Úc (2008) ghi nhận đọc gần dưới 30 cm đi kèm khúc xạ cận hơn. Một số nghiên cứu khác cho thấy mối liên quan yếu đi khi loại trừ trẻ cận thị chưa được chỉnh kính, và nhiều số liệu khoảng cách do phụ huynh khai báo.</p>
+    <p><strong>Kết luận cho dự án:</strong> các nguồn đều là nghiên cứu quan sát về mối liên quan, không có tiêu chuẩn nào nêu ngưỡng khoảng cách <em>tương đối so với lúc ngồi thẳng</em>. Mốc 125% (còn 80% khoảng cách lúc hiệu chuẩn) vì vậy do nhóm tự chọn, cần thực nghiệm. Ứng dụng chỉ nhắc ngồi xa vở, không chẩn đoán cận thị.</p>
+    <p class="cite"><a href="https://pubmed.ncbi.nlm.nih.gov/34622560/">PubMed 34622560 (tổng quan hệ thống 2021)</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/18579757/">PubMed 18579757 (học sinh Úc, 2008)</a></p>
+  </div>
+
   <h2>5. Cong vẹo cột sống: những gì camera làm được và không làm được</h2>
 
   <div class="card">
@@ -223,7 +230,7 @@
   <div class="table-wrap"><table>
     <tr><th>Giá trị trong code</th><th>Vị trí</th><th>Đánh giá</th></tr>
     <tr><td>Lệch vai &gt; 8°</td><td><code>data/settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Cách tính góc đúng về hình học, nhưng con số 8° do AI viết ban đầu tự chọn. Không được nhầm với ngưỡng ATR 5–7° (đó là đại lượng khác).</td></tr>
-    <tr><td>Ngồi gần &gt; 125%</td><td><code>settings.json</code></td><td><span class="tag t-warn">Cần kiểm tra thêm</span> Mô hình camera lỗ kim cho kết quả đúng: 125% nghĩa là khoảng cách còn 1/1,25 = 80% so với lúc hiệu chuẩn. Nhưng đây là tỉ lệ <em>tương đối</em>; không có nguồn nào nêu con số 125%.</td></tr>
+    <tr><td>Cúi sát vở &gt; 125%</td><td><code>settings.json</code></td><td><span class="tag t-warn">Cần kiểm tra thêm</span> Mô hình camera lỗ kim cho kết quả đúng: 125% nghĩa là khoảng cách còn 1/1,25 = 80% so với lúc hiệu chuẩn. Nhưng đây là tỉ lệ <em>tương đối</em>; không có nguồn nào nêu con số 125% (xem mục 4).</td></tr>
     <tr><td>Cúi cổ &lt; 78%</td><td><code>settings.json</code></td><td><span class="tag t-bad">Không có nguồn</span> Chưa biết 78% tương ứng với bao nhiêu độ cúi. Lý do được giải thích ở mục 8.</td></tr>
     <tr><td>Hằng số 0,54 (chế độ lớp học)</td><td><code>posture-evaluator-core.ts</code></td><td><span class="tag t-bad">Không có nguồn</span> Không tìm được tài liệu nhân trắc nào; tỉ lệ này còn phụ thuộc độ cao và góc đặt camera.</td></tr>
     <tr><td>Ngưỡng tư thế thẳng 0,38 khi hiệu chuẩn</td><td><code>calibration-guide.ts</code></td><td><span class="tag t-bad">Không có nguồn</span></td></tr>

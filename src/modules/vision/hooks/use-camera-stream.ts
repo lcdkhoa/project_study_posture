@@ -23,6 +23,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
   const [interrupted, setInterrupted] = useState<boolean>(false);
   const prefsRef = useRef<CameraPreferences>({ facing: 'user' });
   const [resolution, setResolution] = useState<{ width: number; height: number } | null>(null);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(undefined);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -88,6 +89,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
         if (settings?.width && settings?.height) {
           setResolution({ width: settings.width, height: settings.height });
         }
+
+        setActiveDeviceId(settings?.deviceId || undefined);
 
         prefsRef.current = nextPrefs;
         setPrefs(nextPrefs);
@@ -187,6 +190,7 @@ export function useCameraStream(initialMirrored: boolean = true) {
     devices,
     prefs,
     resolution,
+    activeDeviceId,
     startCamera,
     stopCamera,
     switchFacing,

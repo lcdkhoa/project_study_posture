@@ -18,7 +18,7 @@ export type AlertClipKey =
  * public/audio/<key>.mp3; the text is spoken by the browser when the file is missing.
  */
 export const ALERT_PHRASES: Record<AlertClipKey, { label: string; text: string }> = {
-  close: { label: 'Ngồi quá gần', text: 'Ngồi xa màn hình ra' },
+  close: { label: 'Cúi sát vở', text: 'Cúi sát vở quá rồi, ngẩng đầu lên nhé' },
   tilt: { label: 'Lệch vai / nghiêng đầu', text: 'Ngồi cân hai vai lại nhé' },
   slouch: { label: 'Cúi đầu / gập người', text: 'Ngồi thẳng lưng lên nhé' },
   generic: { label: 'Nhắc chung', text: 'Ngồi thẳng lưng lên nhé' },
@@ -59,7 +59,7 @@ export function pickAlertClip(
 }
 
 export const VIOLATION_LABELS: Record<ViolationKind, string> = {
-  close: 'Ngồi quá gần',
+  close: 'Cúi sát vở',
   tilt: 'Lệch vai / nghiêng đầu',
   slouch: 'Cúi đầu / gập người',
 };

@@ -64,7 +64,7 @@ export function SessionStatsPanel({
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
-              <span className="text-slate-400">Quá gần:</span>
+              <span className="text-slate-400">Cúi sát vở:</span>
               <span className="font-bold text-white">{stats.closeCount}</span>
             </div>
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
@@ -81,7 +81,7 @@ export function SessionStatsPanel({
           </div>
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">
-              <span className="text-slate-400">Quá gần:</span>
+              <span className="text-slate-400">Cúi sát vở:</span>
               <span className="font-bold text-white">{Math.round(stats.postureSeconds.close)}</span>
             </div>
             <div className="bg-slate-800/40 px-3 py-2 rounded-lg border border-slate-800 flex justify-between">

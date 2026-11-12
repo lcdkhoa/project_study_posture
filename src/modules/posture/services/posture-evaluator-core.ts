@@ -40,7 +40,10 @@ export function pickPrimaryPose(poseList: DetectedPose[], view: CameraView = 'fr
       .filter((p) => p.metrics.side)
       .sort((a, b) => (b.metrics.side?.bodyHeight ?? 0) - (a.metrics.side?.bodyHeight ?? 0))[0];
   }
-  return [...poseList].sort((a, b) => b.metrics.shoulderWidth - a.metrics.shoulderWidth)[0];
+  // A front measurement needs both shoulders: a half-seen body would give a wrong width
+  return poseList
+    .filter((p) => p.metrics.hasBothShoulders)
+    .sort((a, b) => b.metrics.shoulderWidth - a.metrics.shoulderWidth)[0];
 }
 
 export function isBaselineUsable(baseline: PostureBaseline, view: CameraView): boolean {
@@ -57,7 +60,8 @@ export interface PersonalEvaluationContext {
 }
 
 /**
- * Front view: lateral asymmetry, head drop (relative) and eye-to-screen distance.
+ * Front view: lateral asymmetry, head drop (relative) and how close the face is
+ * compared with the calibrated posture ("leaning in to the book").
  */
 export function measureFront(
   m: PoseMetrics,
@@ -73,9 +77,18 @@ export function measureFront(
       ? undefined
       : Math.abs(m.headTiltSignedDeg - (calibrated ? baseline.headTiltOffsetDeg ?? 0 : 0));
   const headHeightPct = calibrated ? Math.round((m.neckVerticalRatio / baseline.neckVerticalRatio) * 100) : undefined;
-  const proximityPct = calibrated ? Math.round((m.shoulderWidth / baseline.shoulderWidth) * 100) : undefined;
 
-  // Distance in cm: live iris first, then the calibrated distance scaled by apparent size
+  // Face size vs calibration: the iris ratio when both distances are known, else shoulder width.
+  // The camera sees the head-to-phone distance, not the head-to-book one, so only the change counts.
+  let proximityPct: number | undefined;
+  if (calibrated) {
+    proximityPct =
+      eyeDistanceCm !== undefined && baseline.eyeDistanceCm !== undefined
+        ? Math.round((baseline.eyeDistanceCm / eyeDistanceCm) * 100)
+        : Math.round((m.shoulderWidth / baseline.shoulderWidth) * 100);
+  }
+
+  // Distance in cm, shown for reference only: live iris first, then the calibrated distance scaled by apparent size
   let distanceCm: number | undefined;
   let distanceSource: PostureTelemetry['distanceSource'] = 'none';
   if (eyeDistanceCm !== undefined) {
@@ -89,10 +102,8 @@ export function measureFront(
   }
 
   const isTooClose =
-    distanceCm !== undefined
-      ? exceedsBelow(distanceCm, thresholds.minEyeDistanceCm, !!prev?.isTooClose, HYSTERESIS.cm)
-      : proximityPct !== undefined &&
-        exceedsAbove(proximityPct, thresholds.maxProximityRatio, !!prev?.isTooClose, HYSTERESIS.pct);
+    proximityPct !== undefined &&
+    exceedsAbove(proximityPct, thresholds.maxProximityRatio, !!prev?.isTooClose, HYSTERESIS.pct);
 
   return {
     view: 'front',
@@ -154,7 +165,7 @@ export function describeViolations(t: PostureTelemetry): { reasons: string[]; ki
   const reasons: string[] = [];
   const kinds = new Set<ViolationKind>();
   if (t.isTooClose) {
-    reasons.push(t.eyeDistanceCm !== undefined ? `Ngồi quá gần (~${t.eyeDistanceCm} cm)` : 'Ngồi quá gần');
+    reasons.push('Cúi sát vở');
     kinds.add('close');
   }
   if (t.isTilted) {
@@ -366,6 +377,8 @@ export function evaluateClassroomPosture(
   delaySeconds: number,
   isMirrored: boolean
 ): ClassroomEvaluation {
+  // Only students with both shoulders in view can be measured
+  poseList = poseList.filter((p) => p.metrics.hasBothShoulders);
   const sorted = sortStudentsLeftToRight(poseList, isMirrored);
   const tracks = matchTracks(state, sorted, dt);
 

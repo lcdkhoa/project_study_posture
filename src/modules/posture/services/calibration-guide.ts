@@ -391,10 +391,12 @@ export function advisoryFromBaseline(baseline: PostureBaseline, asymmetryAdvisor
  * idiopathic scoliosis (Yan et al., Front. Pediatr. 2020) and screening uses the forward bend
  * test (AAOS/SRS/POSNA/AAP statement, 2016). A camera that is not level gives the same reading.
  */
-export function advisoryMessage(advisory: CalibrationAdvisory): string {
+export function advisoryMessage(advisory: CalibrationAdvisory, levelChecked: boolean): string {
+  const levelHint = levelChecked ? '' : 'Hãy kiểm tra camera có đặt thẳng không. ';
   return (
     `Khi ngồi thẳng, đường vai của em vẫn nghiêng khoảng ${advisory.shoulderAsymmetryDeg.toFixed(0)}°. ` +
-    'Hãy kiểm tra camera có đặt thẳng không. Nếu camera thẳng mà vai vẫn lệch, nên nhờ nhân viên y tế trường ' +
+    levelHint +
+    'Nếu camera thẳng mà vai vẫn lệch, nên nhờ nhân viên y tế trường ' +
     'khám sàng lọc cột sống (nghiệm pháp cúi người Adam). Ứng dụng không chẩn đoán được cong vẹo cột sống.'
   );
 }

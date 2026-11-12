@@ -42,13 +42,32 @@ test('parseStoredSettings: thresholds merge key by key with defaults', () => {
   assert.equal(s.thresholds.maxShoulderAngle, DEFAULT_SETTINGS.thresholds.maxShoulderAngle);
 });
 
-test('parseStoredSettings: a partial baseline is ignored, a complete one kept', () => {
-  assert.equal(parseStoredSettings(JSON.stringify({ personalBaseline: { shoulderWidth: 0.5 } })).personalBaseline, undefined);
-  assert.deepEqual(parseStoredSettings(JSON.stringify({ personalBaseline: baseline })).personalBaseline, baseline);
+test('personalBaselines: a partial baseline is ignored, a complete one kept per view', () => {
+  const parse = (v: unknown) => parseStoredSettings(JSON.stringify({ personalBaselines: v })).personalBaselines;
+  assert.deepEqual(parse({ front: { shoulderWidth: 0.5 } }), { front: null, side: null });
+  const full = { ...baseline, cameraDeviceId: 'cam-1', levelChecked: true };
+  assert.deepEqual(parse({ front: full }).front, full);
   // A side baseline without its angles is useless
-  assert.equal(parseStoredSettings(JSON.stringify({ personalBaseline: { ...baseline, view: 'side' } })).personalBaseline, undefined);
-  const side = { ...baseline, view: 'side', neckAngleDeg: 14, trunkAngleDeg: 3 };
-  assert.deepEqual(parseStoredSettings(JSON.stringify({ personalBaseline: side })).personalBaseline, side);
+  assert.equal(parse({ side: { ...baseline, view: 'side' } }).side, null);
+  const side = { ...baseline, view: 'side', neckAngleDeg: 14, trunkAngleDeg: 3, cameraDeviceId: 'cam-2', levelChecked: false };
+  assert.deepEqual(parse({ front: full, side }), { front: full, side });
+  // A baseline filed under the wrong view is refused
+  assert.equal(parse({ front: side }).front, null);
+  // An oversized camera id is dropped, the rest kept
+  assert.equal(parse({ front: { ...baseline, cameraDeviceId: 'x'.repeat(300) } }).front?.cameraDeviceId, undefined);
+});
+
+test('sanitizeSettingsPatch: { side: null } clears only the side baseline', () => {
+  const patch = sanitizeSettingsPatch({ personalBaselines: { side: null } });
+  assert.deepEqual(patch.personalBaselines, { side: null });
+  const both = sanitizeSettingsPatch({ personalBaselines: { front: baseline } });
+  assert.deepEqual(both.personalBaselines, { front: baseline });
+});
+
+test('parseStoredSettings: the old minEyeDistanceCm key is dropped', () => {
+  const s = parseStoredSettings(JSON.stringify({ thresholds: { minEyeDistanceCm: 50, maxProximityRatio: 130 } }));
+  assert.ok(!('minEyeDistanceCm' in s.thresholds));
+  assert.equal(s.thresholds.maxProximityRatio, 130);
 });
 
 test('sanitizeSettingsPatch: drops unknown keys and invalid values', () => {
@@ -63,8 +82,8 @@ test('sanitizeSettingsPatch: validates camera view, focal ratio and null baselin
   let patch = sanitizeSettingsPatch({ cameraView: 'side', cameraFocalRatio: 0.9 });
   assert.equal(patch.cameraView, 'side');
   assert.equal(patch.cameraFocalRatio, 0.9);
-  patch = sanitizeSettingsPatch({ cameraView: 'top', cameraFocalRatio: null, personalBaseline: null });
+  patch = sanitizeSettingsPatch({ cameraView: 'top', cameraFocalRatio: null, personalBaselines: { front: null } });
   assert.ok(!('cameraView' in patch));
   assert.equal(patch.cameraFocalRatio, null);
-  assert.equal(patch.personalBaseline, null);
+  assert.deepEqual(patch.personalBaselines, { front: null });
 });

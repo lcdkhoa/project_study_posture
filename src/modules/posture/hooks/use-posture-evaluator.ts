@@ -30,17 +30,10 @@ import {
   type CalibrationState,
 } from '../services/calibration-guide.ts';
 import { DEFAULT_THRESHOLDS } from '../services/posture-science.ts';
+import { DEFAULT_BASELINE } from '../services/baseline-store.ts';
 import { smoothMetrics, smoothScalar } from '../../vision/services/metric-smoother.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
 import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
-
-export const DEFAULT_BASELINE: PostureBaseline = {
-  calibrated: false,
-  view: 'front',
-  shoulderWidth: 0.35,
-  neckVerticalRatio: 0.56,
-  tiltOffsetDeg: 0,
-};
 
 // Praise at most this often so it never becomes noise
 const GOOD_JOB_COOLDOWN_MS = 20000;

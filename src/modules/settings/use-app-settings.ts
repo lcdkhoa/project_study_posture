@@ -5,6 +5,7 @@ import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
   parseStoredSettings,
+  type SettingsPatch,
   type SystemSettings,
 } from './settings-schema.ts';
 
@@ -51,11 +52,12 @@ export function useAppSettings(saveDelayMs: number = 300) {
   }, []);
 
   const updateSettings = useCallback(
-    (patch: Partial<SystemSettings>) => {
+    (patch: SettingsPatch) => {
       const next: SystemSettings = {
         ...latestRef.current,
         ...patch,
         thresholds: { ...latestRef.current.thresholds, ...(patch.thresholds || {}) },
+        personalBaselines: { ...latestRef.current.personalBaselines, ...(patch.personalBaselines || {}) },
       };
       latestRef.current = next;
       dirtyRef.current = true;

@@ -14,8 +14,15 @@ export interface SystemSettings {
   cameraDeviceId?: string;       // Webcam đã chọn (laptop có nhiều camera)
   largeView: boolean;            // Bố cục khung camera lớn
   cameraFocalRatio?: number | null; // Tiêu cự camera / bề rộng ảnh, đo bằng thước (không phụ thuộc độ phân giải)
-  personalBaseline?: SavedBaseline | null; // Tư thế chuẩn đã hiệu chuẩn (chế độ Cá nhân)
+  personalBaselines: PersonalBaselines; // Tư thế chuẩn đã hiệu chuẩn, mỗi vị trí camera một mốc (chế độ Cá nhân)
 }
+
+export type PersonalBaselines = Record<CameraView, SavedBaseline | null>;
+
+/** A settings change: `personalBaselines` may name only the views it changes. */
+export type SettingsPatch = Omit<Partial<SystemSettings>, 'personalBaselines'> & {
+  personalBaselines?: Partial<PersonalBaselines>;
+};
 
 export interface SavedBaseline {
   view: CameraView;
@@ -26,6 +33,8 @@ export interface SavedBaseline {
   neckAngleDeg?: number;
   trunkAngleDeg?: number;
   eyeDistanceCm?: number;
+  cameraDeviceId?: string; // Camera the baseline was recorded with
+  levelChecked?: boolean;  // The student confirmed the camera was level
   calibratedAt: string;
 }
 
@@ -39,6 +48,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   alertVolume: 0.8,
   cameraFacing: 'user',
   largeView: false,
+  personalBaselines: { front: null, side: null },
 };
 
 function clampNumber(value: unknown, min: number, max: number): number | undefined {
@@ -53,7 +63,6 @@ const THRESHOLD_LIMITS: Record<keyof PostureThresholds, [number, number]> = {
   minHeadHeightPct: [10, 100],
   maxNeckFlexionDeg: [5, 60],
   maxTrunkFlexionDeg: [5, 60],
-  minEyeDistanceCm: [10, 120],
   maxProximityRatio: [100, 300],
 };
 
@@ -79,6 +88,8 @@ export function sanitizeBaseline(input: unknown): SavedBaseline | undefined {
   const eyeDistanceCm = clampNumber(b.eyeDistanceCm, 5, 300);
   if (headTiltOffsetDeg !== undefined) baseline.headTiltOffsetDeg = headTiltOffsetDeg;
   if (eyeDistanceCm !== undefined) baseline.eyeDistanceCm = eyeDistanceCm;
+  if (typeof b.cameraDeviceId === 'string' && b.cameraDeviceId.length <= 256) baseline.cameraDeviceId = b.cameraDeviceId;
+  if (typeof b.levelChecked === 'boolean') baseline.levelChecked = b.levelChecked;
   if (view === 'side') {
     // A side baseline is useless without its angles
     if (neckAngleDeg === undefined || trunkAngleDeg === undefined) return undefined;
@@ -92,10 +103,10 @@ export function sanitizeBaseline(input: unknown): SavedBaseline | undefined {
  * Keeps only known keys with valid types, so a malformed request body
  * cannot corrupt the stored settings.
  */
-export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
+export function sanitizeSettingsPatch(input: unknown): SettingsPatch {
   if (!input || typeof input !== 'object') return {};
   const raw = input as Record<string, unknown>;
-  const patch: Partial<SystemSettings> = {};
+  const patch: SettingsPatch = {};
 
   if (raw.thresholds && typeof raw.thresholds === 'object') {
     const t = raw.thresholds as Record<string, unknown>;
@@ -131,12 +142,19 @@ export function sanitizeSettingsPatch(input: unknown): Partial<SystemSettings> {
     patch.cameraDeviceId = raw.cameraDeviceId;
   }
 
-  if (raw.personalBaseline === null) {
-    patch.personalBaseline = null;
-  } else {
-    // Only a complete baseline is stored; a partial one would mis-scale every measurement
-    const baseline = sanitizeBaseline(raw.personalBaseline);
-    if (baseline) patch.personalBaseline = baseline;
+  if (raw.personalBaselines && typeof raw.personalBaselines === 'object') {
+    const pb = raw.personalBaselines as Record<string, unknown>;
+    const baselines: Partial<PersonalBaselines> = {};
+    for (const view of ['front', 'side'] as const) {
+      if (pb[view] === null) {
+        baselines[view] = null;
+      } else if (pb[view] !== undefined) {
+        // Only a complete baseline recorded for this very view is stored; a partial one would mis-scale every measurement
+        const baseline = sanitizeBaseline(pb[view]);
+        baselines[view] = baseline && baseline.view === view ? baseline : null;
+      }
+    }
+    patch.personalBaselines = baselines;
   }
 
   return patch;
@@ -149,7 +167,11 @@ export const SETTINGS_STORAGE_KEY = 'posture-guard.settings.v1';
  * or corrupt data, otherwise defaults merged with the sanitized stored values.
  */
 export function parseStoredSettings(raw: string | null): SystemSettings {
-  const defaults: SystemSettings = { ...DEFAULT_SETTINGS, thresholds: { ...DEFAULT_SETTINGS.thresholds } };
+  const defaults: SystemSettings = {
+    ...DEFAULT_SETTINGS,
+    thresholds: { ...DEFAULT_SETTINGS.thresholds },
+    personalBaselines: { ...DEFAULT_SETTINGS.personalBaselines },
+  };
   if (raw === null) return defaults;
   let parsed: unknown;
   try {
@@ -162,5 +184,6 @@ export function parseStoredSettings(raw: string | null): SystemSettings {
     ...defaults,
     ...patch,
     thresholds: { ...defaults.thresholds, ...(patch.thresholds ?? {}) },
+    personalBaselines: { ...defaults.personalBaselines, ...(patch.personalBaselines ?? {}) },
   };
 }

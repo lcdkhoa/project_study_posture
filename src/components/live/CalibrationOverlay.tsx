@@ -49,7 +49,7 @@ export function CalibrationOverlay({ calibration, onRetry, onClose }: Calibratio
     tone = 'bg-emerald-950/90 border-emerald-500/60 text-emerald-100';
     title = '✅ Đã ghi nhớ tư thế chuẩn';
     body = advisory
-      ? advisoryMessage(advisory)
+      ? advisoryMessage(advisory, false)
       : 'Lần sau mở app không cần hiệu chuẩn lại, trừ khi em đổi chỗ ngồi hoặc dời máy.';
   } else if (phase === 'failed') {
     tone = 'bg-rose-950/90 border-rose-500/60 text-rose-100';

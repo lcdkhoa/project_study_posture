@@ -29,11 +29,10 @@ const SLIDERS: { group: string; items: SliderSpec[] }[] = [
   {
     group: 'Camera chính diện',
     items: [
-      { key: 'minEyeDistanceCm', label: 'Khoảng cách mắt tối thiểu', unit: ' cm', min: 25, max: 80, hint: 'Gần hơn số này thì nhắc ngồi xa ra.' },
       { key: 'maxShoulderAngle', label: 'Lệch vai tối đa', unit: '°', min: 3, max: 18, hint: 'Số nhỏ = nhắc khi vai hơi nghiêng.' },
       { key: 'maxHeadTiltDeg', label: 'Nghiêng đầu tối đa', unit: '°', min: 5, max: 25, hint: 'Số nhỏ = nhắc khi đầu hơi nghiêng.' },
       { key: 'minHeadHeightPct', label: 'Độ cao đầu tối thiểu', unit: '%', min: 60, max: 95, hint: 'Số lớn = nhắc ngay khi hơi cúi đầu.' },
-      { key: 'maxProximityRatio', label: 'Cỡ vai tối đa (khi chưa có cm)', unit: '%', min: 110, max: 160, hint: 'Số nhỏ = nhắc sớm khi nhích lại gần.' },
+      { key: 'maxProximityRatio', label: 'Mức cúi sát vở (so với lúc hiệu chuẩn)', unit: '%', min: 110, max: 160, hint: 'Số nhỏ = nhắc sớm khi mặt lại gần vở.' },
     ],
   },
 ];

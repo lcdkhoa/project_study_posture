@@ -86,6 +86,7 @@ test('smoothing is frame-rate independent and dampens jitter', () => {
   assert.ok(Math.abs(1 - (1 - a60) ** 2 - a30) < 1e-12);
 
   const base: PoseMetrics = {
+    hasBothShoulders: true,
     shoulderWidth: 0.4,
     shoulderAngleDeg: 0,
     shoulderTiltSignedDeg: 0,

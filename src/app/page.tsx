@@ -17,6 +17,7 @@ import {
   focalLengthFromFov,
   focalLengthFromKnownDistance,
 } from '@/modules/vision/services/iris-distance.ts';
+import { selectBaseline } from '@/modules/posture/services/baseline-store.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
 import { EMPTY_EVALUATION } from '@/modules/posture/services/posture-evaluator-core.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
@@ -60,6 +61,7 @@ export default function LiveMonitoringPage() {
     devices: cameraDevices,
     prefs: cameraPrefs,
     resolution: cameraResolution,
+    activeDeviceId,
     startCamera,
     switchFacing,
     selectDevice,
@@ -120,9 +122,10 @@ export default function LiveMonitoringPage() {
   } = usePostureEvaluator({
     onCalibrated: (b, advisory) => {
       addLog('Đã hiệu chuẩn xong và lưu tư thế chuẩn của em.', 'success');
-      if (advisory) addLog(advisoryMessage(advisory), 'info');
+      if (advisory) addLog(advisoryMessage(advisory, b.levelChecked ?? false), 'info');
       updateSettings({
-        personalBaseline: {
+        personalBaselines: {
+          [b.view]: {
           view: b.view,
           shoulderWidth: b.shoulderWidth,
           neckVerticalRatio: b.neckVerticalRatio,
@@ -131,7 +134,10 @@ export default function LiveMonitoringPage() {
           neckAngleDeg: b.neckAngleDeg,
           trunkAngleDeg: b.trunkAngleDeg,
           eyeDistanceCm: b.eyeDistanceCm,
+          cameraDeviceId: activeDeviceId,
+          levelChecked: b.levelChecked,
           calibratedAt: b.calibratedAt ?? new Date().toISOString(),
+          },
         },
       });
     },
@@ -168,11 +174,13 @@ export default function LiveMonitoringPage() {
     setDelaySeconds(settings.detectionDelaySeconds);
     setIsMirrored(settings.mirrorCamera);
     setView(settings.cameraView);
-    if (settings.personalBaseline) {
-      // Reuse the saved calibration: no need to calibrate every time the app opens
-      setBaseline({ calibrated: true, ...settings.personalBaseline });
-    }
-  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setBaseline, setView]);
+  }, [settingsLoaded, settings, setThresholds, setDelaySeconds, setIsMirrored, setView]);
+
+  // Reuse the saved calibration of this camera placement and camera: no need to calibrate every time
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    setBaseline(selectBaseline(settings.personalBaselines, view, activeDeviceId));
+  }, [settingsLoaded, view, activeDeviceId, settings.personalBaselines, setBaseline]);
 
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);

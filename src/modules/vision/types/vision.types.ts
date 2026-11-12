@@ -27,6 +27,7 @@ export interface SideMetrics {
 }
 
 export interface PoseMetrics {
+  hasBothShoulders: boolean;      // Both shoulders clearly visible: required for front-view and classroom measurements
   shoulderWidth: number;          // fraction of the image width
   shoulderAngleDeg: number;       // |shoulder line tilt|, true pixel geometry
   shoulderTiltSignedDeg?: number; // + = left shoulder lower in the image; used for camera-tilt offset
