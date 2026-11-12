@@ -2,30 +2,13 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 
-export type CameraFacing = 'user' | 'environment';
+import { buildVideoConstraints, type CameraFacing, type CameraPreferences } from '../services/camera-constraints.ts';
+
+export type { CameraFacing, CameraPreferences };
 
 export interface CameraDevice {
   deviceId: string;
   label: string;
-}
-
-export interface CameraPreferences {
-  facing: CameraFacing;
-  deviceId?: string;
-}
-
-/**
- * Builds getUserMedia constraints: an explicit webcam wins over front/back facing.
- */
-export function buildVideoConstraints(prefs: CameraPreferences): MediaTrackConstraints {
-  const base: MediaTrackConstraints = {
-    width: { ideal: 1920 },
-    height: { ideal: 1080 },
-  };
-  if (prefs.deviceId) {
-    return { ...base, deviceId: { exact: prefs.deviceId } };
-  }
-  return { ...base, facingMode: { ideal: prefs.facing } };
 }
 
 export function useCameraStream(initialMirrored: boolean = true) {

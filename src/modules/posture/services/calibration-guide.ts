@@ -346,6 +346,18 @@ export function calibrationCountdown(state: CalibrationState, cfg: CalibrationCo
   return Math.max(1, Math.ceil(cfg.sampleSeconds - state.phaseElapsed));
 }
 
+/**
+ * Does the screen need to re-render between two calibration states?
+ * Frame-by-frame progress lives in a ref; the UI only shows the phase, issue, failure,
+ * restart count and the whole-second countdown.
+ */
+export function isCalibrationDisplayChanged(prev: CalibrationState, next: CalibrationState): boolean {
+  if (prev.phase !== next.phase || prev.issue !== next.issue || prev.failure !== next.failure || prev.restarts !== next.restarts) {
+    return true;
+  }
+  return next.phase === 'sampling' && calibrationCountdown(prev) !== calibrationCountdown(next);
+}
+
 export const FRAMING_HINTS: Record<CameraView, Record<FramingIssue, string>> = {
   front: {
     'no-person': 'Chưa thấy em. Hãy ngồi vào giữa khung nét đứt, thấy rõ đầu và hai vai.',

@@ -41,11 +41,20 @@ export function useIrisDistance() {
       for (const source of FACE_MODEL_SOURCES) {
         try {
           const vision = await FilesetResolver.forVisionTasks(source.wasm);
-          const instance = await FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: source.model, delegate: 'CPU' },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-          });
+          let instance: any;
+          for (const delegate of ['GPU', 'CPU'] as const) {
+            try {
+              instance = await FaceLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: source.model, delegate },
+                runningMode: 'VIDEO',
+                numFaces: 1,
+              });
+              break;
+            } catch (delegateError) {
+              if (delegate === 'CPU') throw delegateError;
+              console.warn('[useIrisDistance] GPU delegate failed, falling back to CPU:', delegateError);
+            }
+          }
           landmarkerRef.current = instance;
           setIsAvailable(true);
           return instance;

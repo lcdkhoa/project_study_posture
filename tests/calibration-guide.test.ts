@@ -7,6 +7,7 @@ import {
   checkFraming,
   finishCalibration,
   advisoryFromBaseline,
+  isCalibrationDisplayChanged,
   type CalibrationState,
   type CalibrationEvent,
 } from '../src/modules/posture/services/calibration-guide.ts';
@@ -191,4 +192,14 @@ test('failing because the student moved plays calib-moving', () => {
   const r = run(state, 12, (i) => metrics({ shoulderWidth: Math.floor(i / 10) % 2 ? 0.5 : 0.35 }));
   assert.equal(r.state.failure, 'moving');
   assert.ok(r.events.some((e) => e.type === 'voice' && e.clip === 'calib-moving'));
+});
+
+test('display only changes when the countdown second, phase or issue changes', () => {
+  const sampling: CalibrationState = { ...startCalibrationState().state, phase: 'sampling', phaseElapsed: 0.2 };
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, phaseElapsed: 0.5 }), false);
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, phaseElapsed: 1.2 }), true);
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, issue: 'too-far' }), true);
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, phase: 'positioning' }), true);
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, restarts: 1 }), true);
+  assert.equal(isCalibrationDisplayChanged(sampling, { ...sampling, failure: 'moving' }), true);
 });

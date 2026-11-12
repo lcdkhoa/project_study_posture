@@ -18,9 +18,11 @@ import {
   focalLengthFromKnownDistance,
 } from '@/modules/vision/services/iris-distance.ts';
 import { usePostureEvaluator } from '@/modules/posture/hooks/use-posture-evaluator.ts';
+import { EMPTY_EVALUATION } from '@/modules/posture/services/posture-evaluator-core.ts';
 import { useSessionTelemetry } from '@/modules/analytics/hooks/use-session-telemetry.ts';
 import { useWakeLock } from '@/modules/device/use-wake-lock.ts';
 import { elapsedForFrame } from '@/lib/frame-time.ts';
+import { createRateGate, DETECTION_INTERVAL_MS, UI_INTERVAL_MS } from '@/lib/rate-gate.ts';
 import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
 import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
@@ -32,12 +34,15 @@ import {
 } from '@/modules/posture/services/calibration-guide.ts';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
 import type { CameraView } from '@/modules/vision/types/vision.types.ts';
+import type { EvaluationResult } from '@/modules/posture/types/posture.types.ts';
 
 export default function LiveMonitoringPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
-  const lastTimeRef = useRef<number>(0);
   const lastIrisPxRef = useRef<number | undefined>(undefined);
+  // Newest evaluation; React only sees it a few times a second (lastResult)
+  const latestResultRef = useRef<EvaluationResult>(EMPTY_EVALUATION);
+  const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
 
   // Persisted settings (thresholds, audio, camera choice, layout)
   const { settings, isLoaded: settingsLoaded, updateSettings } = useAppSettings();
@@ -74,6 +79,7 @@ export default function LiveMonitoringPage() {
     error: aiError,
     loadModel,
     detectInVideo,
+    setMaxPoses,
   } = usePoseLandmarker();
 
   // Optional second model: eye-to-screen distance in cm from the iris size
@@ -87,6 +93,7 @@ export default function LiveMonitoringPage() {
     goodPosturePercentage,
     addLog,
     updateTick,
+    flush: flushStats,
     resetStats,
   } = useSessionTelemetry();
 
@@ -109,8 +116,7 @@ export default function LiveMonitoringPage() {
     isClassroomCalibrating,
     startClassroomCalibration,
     evaluateFrame,
-    resetEvaluator,
-    lastResult,
+    resetEvaluator: resetEvaluatorState,
   } = usePostureEvaluator({
     onCalibrated: (b, advisory) => {
       addLog('Đã hiệu chuẩn xong và lưu tư thế chuẩn của em.', 'success');
@@ -141,6 +147,17 @@ export default function LiveMonitoringPage() {
       );
     },
   });
+
+  const resetEvaluator = useCallback(() => {
+    resetEvaluatorState();
+    latestResultRef.current = EMPTY_EVALUATION;
+    setLastResult(EMPTY_EVALUATION);
+  }, [resetEvaluatorState]);
+
+  // One person in personal mode is much cheaper than tracking six
+  useEffect(() => {
+    if (isAiLoaded) void setMaxPoses(mode === 'personal' ? 1 : 6);
+  }, [isAiLoaded, mode, setMaxPoses]);
 
   // Apply saved settings once they arrive from the server
   const settingsAppliedRef = useRef(false);
@@ -303,7 +320,6 @@ export default function LiveMonitoringPage() {
       return;
     }
 
-    lastTimeRef.current = performance.now();
     addLog('Hệ thống giám sát tư thế AI đang chạy.', 'success');
   };
 
@@ -312,7 +328,6 @@ export default function LiveMonitoringPage() {
     if (!isCameraRunning || !isAiLoaded) return;
 
     let isMounted = true;
-    lastTimeRef.current = performance.now();
 
     if (isPaused) {
       // Camera stays open; nothing is detected, evaluated or drawn
@@ -320,19 +335,27 @@ export default function LiveMonitoringPage() {
       return;
     }
 
+    // The loop runs every frame, but detection, evaluation and drawing run at ~15 Hz
+    // and React is updated at ~5 Hz (phones overheat and lag otherwise)
+    const detectGate = createRateGate(DETECTION_INTERVAL_MS);
+    const uiGate = createRateGate(UI_INTERVAL_MS);
+    let lastProcessedMs = performance.now();
+
     const processFrame = () => {
       if (!isMounted) return;
 
       const now = performance.now();
-      const dt = elapsedForFrame(lastTimeRef.current, now);
-      lastTimeRef.current = now;
-
       const video = videoRef.current;
       const canvas = canvasRef.current;
 
-      if (video && canvas && video.readyState >= 2) {
+      if (video && canvas && video.readyState >= 2 && detectGate(now)) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
+          // dt spans two processed frames, not two animation ticks: violation timers depend on it
+          const dt = elapsedForFrame(lastProcessedMs, now);
+          lastProcessedMs = now;
+
+          // The canvas follows the video size (it changes when the phone rotates)
           if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
             canvas.width = video.videoWidth || 640;
             canvas.height = video.videoHeight || 480;
@@ -359,20 +382,28 @@ export default function LiveMonitoringPage() {
             { soundEnabled, speechEnabled },
             eyeDistanceCm
           );
+          latestResultRef.current = evalRes;
 
-          // 4. Render skeleton and boxes
-          CanvasRenderer.renderFrame(ctx, video, evalRes.annotatedPoses, {
+          // 4. Draw the skeleton over the live video
+          CanvasRenderer.drawOverlay(ctx, evalRes.annotatedPoses, {
             isMirrored,
             showBoundingBoxes: mode === 'classroom',
           });
 
-          // 5. Update session telemetry
+          // 5. Session telemetry accumulates every processed frame; alerts are never throttled
           if (detectedPoses.length > 0) {
             updateTick(dt, evalRes.hasViolation, evalRes.newAlerts, evalRes.violationKinds);
             for (const alert of evalRes.newAlerts) {
               const what = alert.kinds.map((k) => VIOLATION_LABELS[k]).join(', ');
               addLog(alert.studentId ? `${alert.studentId}: ${what}` : `Cảnh báo: ${what}`, 'alert');
             }
+          }
+
+          // 6. Only the visual state is throttled; a new alert is shown at once
+          const uiDue = uiGate(now);
+          if (uiDue || evalRes.newAlerts.length > 0) {
+            setLastResult(evalRes);
+            flushStats();
           }
         }
       }
@@ -387,6 +418,9 @@ export default function LiveMonitoringPage() {
       if (animFrameIdRef.current) {
         cancelAnimationFrame(animFrameIdRef.current);
       }
+      // Show the newest state when the loop stops (pause, mode change)
+      setLastResult(latestResultRef.current);
+      flushStats();
     };
   }, [
     isCameraRunning,
@@ -402,6 +436,7 @@ export default function LiveMonitoringPage() {
     measureIrisPx,
     evaluateFrame,
     updateTick,
+    flushStats,
     addLog,
     videoRef,
   ]);

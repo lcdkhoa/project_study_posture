@@ -22,6 +22,7 @@ import {
   IDLE_CALIBRATION,
   DEFAULT_CALIBRATION_CONFIG,
   isCalibrationActive,
+  isCalibrationDisplayChanged,
   startCalibrationState,
   stepCalibration,
   type CalibrationAdvisory,
@@ -85,11 +86,11 @@ export function usePostureEvaluator(initialOptions?: {
   const eyeDistanceRef = useRef<number | undefined>(undefined);
   const prevTelemetryRef = useRef<PostureTelemetry | undefined>(undefined);
 
-  const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
-
   const updateCalibration = useCallback((next: CalibrationState) => {
+    const prev = calibRef.current;
     calibRef.current = next;
-    setCalibration(next);
+    // Frame-by-frame progress stays in the ref; React only hears about changes the screen shows
+    if (isCalibrationDisplayChanged(prev, next)) setCalibration(next);
   }, []);
 
   const speak = useCallback((clip: keyof typeof ALERT_PHRASES, options: AudioOptions) => {
@@ -178,7 +179,6 @@ export function usePostureEvaluator(initialOptions?: {
               ? [{ ...primary, isViolating: false, isWarning: !!state.issue, label: 'Đang hiệu chuẩn...' }]
               : [],
           };
-          setLastResult(calibResult);
           return calibResult;
         }
       }
@@ -245,7 +245,6 @@ export function usePostureEvaluator(initialOptions?: {
         }
       }
 
-      setLastResult(res);
       return res;
     },
     [mode, view, baseline, thresholds, delaySeconds, handleCalibrationEvents, updateCalibration, speak]
@@ -256,7 +255,6 @@ export function usePostureEvaluator(initialOptions?: {
     classroomRef.current = createClassroomState();
     setIsClassroomCalibrating(false);
     wasConfirmedRef.current = false;
-    setLastResult(EMPTY_EVALUATION);
   }, [resetMeasurements]);
 
   return {
@@ -278,6 +276,5 @@ export function usePostureEvaluator(initialOptions?: {
     startClassroomCalibration,
     evaluateFrame,
     resetEvaluator,
-    lastResult,
   };
 }

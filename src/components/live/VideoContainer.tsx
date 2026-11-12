@@ -214,11 +214,15 @@ export function VideoContainer({
           isFullscreen ? 'fixed inset-0 z-50 w-screen h-[100dvh]' : `rounded-2xl border-2 w-full ${isLargeView ? 'max-h-[85vh]' : 'max-h-[75vh]'}`
         } ${isDanger ? 'danger-ring border-rose-500' : 'border-slate-800'}`}
       >
-        {/* Hidden Raw Video */}
-        <video ref={videoRef} className="hidden" playsInline muted />
-
-        {/* Output Canvas: contain so students at the edges stay visible */}
-        <canvas ref={canvasRef} className="w-full h-full object-contain" />
+        {/* Live video (mirrored by CSS) with a transparent skeleton canvas on top; contain keeps edge students visible */}
+        <video
+          ref={videoRef}
+          className="absolute inset-0 w-full h-full object-contain"
+          style={{ transform: isMirrored ? 'scaleX(-1)' : undefined }}
+          playsInline
+          muted
+        />
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
 
         {/* Placeholder Before Camera Starts */}
         {!isActive && (
