@@ -2,7 +2,7 @@
 // The three placeholders below are filled by scripts/finalize-sw.mjs (npm "postbuild"):
 //  - CACHE: hash of every precached file, so each change to app code, audio, manifest
 //    or icons gets a new cache name and the old one is deleted on activate;
-//  - MODEL_CACHE: hash of the AI models and MediaPipe WASM (kept across ordinary deploys);
+//  - MODEL_CACHE: hash of the ML models and MediaPipe WASM (kept across ordinary deploys);
 //  - PRECACHE_OPTIONAL: manifest, icons, every /_next/static file and every voice clip.
 // Never edit the names by hand; dev never registers this file.
 const CACHE = 'posture-guard-__BUILD__';

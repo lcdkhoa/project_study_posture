@@ -11,7 +11,7 @@ interface CameraPickerProps {
 export default function CameraPicker({ options, activeDeviceId, onSelect }: CameraPickerProps) {
   return (
     <div className="flex flex-col gap-1.5" role="group" aria-label="Chọn camera">
-      <span className="font-semibold text-slate-300">📷 Chọn camera</span>
+      <span className="font-semibold text-slate-300">Chọn camera</span>
       {options.map((option) => {
         const active = option.deviceId === activeDeviceId;
         return (

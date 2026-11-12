@@ -102,7 +102,7 @@ export function BottomBar({
 
   const actions = (
     <>
-      <Action variant={variant} icon="🎯" {...calibrate} />
+      <Action variant={variant} icon="" {...calibrate} />
       <Action
         variant={variant}
         primary
@@ -113,7 +113,7 @@ export function BottomBar({
         // Pausing mid-calibration would freeze the spoken guidance; cancel the calibration instead
         disabled={isCalibrating}
       />
-      <Action variant={variant} icon="⚙️" label="Cài đặt" caption="Chế độ, camera, cảnh báo" onClick={onOpenSettings} />
+      <Action variant={variant} icon="" label="Cài đặt" caption="Chế độ, camera, cảnh báo" onClick={onOpenSettings} />
     </>
   );
 

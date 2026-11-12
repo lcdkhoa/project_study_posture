@@ -43,7 +43,7 @@ export function CalibrationOverlay({
   let body = '';
 
   if (phase === 'leveling') {
-    title = '📱 Dựng máy thẳng';
+    title = 'Dựng máy thẳng';
     body = rollDeg !== undefined ? `Máy đang nghiêng ${Math.abs(rollDeg).toFixed(0)}°` : 'Đang chờ cảm biến…';
     tone = 'bg-amber-950/90 border-amber-500/60 text-amber-100';
   } else if (phase === 'countdown') {
@@ -65,7 +65,7 @@ export function CalibrationOverlay({
     body = restarts > 0 ? 'Máy đang ghi lại. Giữ yên tư thế ngồi thẳng nhé.' : 'Giữ yên tư thế ngồi thẳng, máy đang ghi nhớ.';
   } else if (phase === 'done') {
     tone = 'bg-emerald-950/90 border-emerald-500/60 text-emerald-100';
-    title = '✅ Đã ghi nhớ tư thế chuẩn';
+    title = 'Đã ghi nhớ tư thế chuẩn';
     body = advisory
       ? advisoryMessage(advisory, levelChecked)
       : 'Lần sau mở app không cần hiệu chuẩn lại, trừ khi em đổi chỗ ngồi hoặc dời máy.';
@@ -83,11 +83,11 @@ export function CalibrationOverlay({
           <div className="text-base opacity-95 mt-0.5">{body}</div>
           {levelSkipped && (phase === 'countdown' || phase === 'positioning' || phase === 'sampling') && (
             <div className="text-base mt-1 text-amber-200">
-              ⚠️ Đã bỏ qua bước kiểm tra máy thẳng vì máy vẫn nghiêng. Kết quả hiệu chuẩn có thể kém chính xác.
+              Đã bỏ qua bước kiểm tra máy thẳng vì máy vẫn nghiêng. Kết quả hiệu chuẩn có thể kém chính xác.
             </div>
           )}
           {isGuidanceMuted && phase !== 'done' && (
-            <div className="text-base font-semibold mt-1 text-amber-200">🔇 Bật giọng nói và âm lượng để nghe hướng dẫn</div>
+            <div className="text-base font-semibold mt-1 text-amber-200">Bật giọng nói và âm lượng để nghe hướng dẫn</div>
           )}
         </div>
         <div className="flex gap-2 shrink-0">

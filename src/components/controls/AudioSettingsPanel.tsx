@@ -17,7 +17,7 @@ export function AudioSettingsPanel({ volume, soundEnabled, speechEnabled, onVolu
     <div className="space-y-3 text-sm text-slate-300">
       <label className="block" title="Âm lượng chung cho tiếng beep và giọng nói">
         <span className="mb-1 flex justify-between">
-          <span>🔊 Âm lượng</span>
+          <span>Âm lượng</span>
           <span className="font-mono text-white">{Math.round(volume * 100)}%</span>
         </span>
         <input

@@ -53,7 +53,7 @@ export default function LiveMonitoringPage() {
   const soundEnabled = settings.soundAlertEnabled;
   const speechEnabled = settings.speechAlertEnabled;
 
-  // Camera & AI Vision Hooks
+  // Camera & Vision Hooks
   const {
     videoRef,
     isActive: isCameraActive,
@@ -392,19 +392,19 @@ export default function LiveMonitoringPage() {
 
   useWakeLock(isCameraRunning && isAiLoaded && !isPaused);
 
-  // Start camera and load AI model
+  // Start camera and load pose model
   const handleStart = async () => {
     // Must stay before any await: browsers only honor audio started inside the tap
     defaultAlertSynthesizer.unlock();
     setIsPaused(false);
-    addLog('Đang nạp mô hình AI MediaPipe PoseLandmarker...', 'info');
+    addLog('Đang nạp mô hình MediaPipe PoseLandmarker...', 'info');
     const model = await loadModel();
     if (!model) {
-      addLog('Không thể tải mô hình AI.', 'alert');
+      addLog('Không thể tải mô hình nhận diện tư thế.', 'alert');
       return;
     }
 
-    addLog('Mô hình AI đã sẵn sàng. Đang mở Camera...', 'success');
+    addLog('Mô hình đã sẵn sàng. Đang mở Camera...', 'success');
     // The iris model is optional; load it in the background
     loadIrisModel().then((m) => {
       if (!m) addLog('Không nạp được mô hình đo mống mắt; khoảng cách sẽ ước theo cỡ vai.', 'info');
@@ -418,7 +418,7 @@ export default function LiveMonitoringPage() {
       return;
     }
 
-    addLog('Hệ thống giám sát tư thế AI đang chạy.', 'success');
+    addLog('Hệ thống giám sát tư thế đang chạy.', 'success');
   };
 
   // Main animation frame loop
@@ -590,7 +590,7 @@ export default function LiveMonitoringPage() {
   return (
     // Phone: the camera fills the screen with controls on top. Laptop (lg): camera left, status column right
     <div className="h-[100dvh] w-full overflow-hidden bg-black lg:grid lg:grid-cols-[1fr_380px] lg:bg-slate-950">
-      {isCameraRunning && <h1 className="sr-only">AI Posture Guard</h1>}
+      {isCameraRunning && <h1 className="sr-only">Posture Guard</h1>}
 
       <main className="relative h-[100dvh] min-w-0 lg:p-4">
         <div className="relative h-full w-full overflow-hidden lg:rounded-2xl lg:border lg:border-slate-800">

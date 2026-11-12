@@ -4,8 +4,8 @@ import "./globals.css";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister.tsx";
 
 export const metadata: Metadata = {
-  title: "AI Posture Guard",
-  description: "Hệ thống AI nhận diện và cảnh báo tư thế ngồi học thông minh (Cá nhân & Lớp học KHKT Pro)",
+  title: "Posture Guard",
+  description: "Hệ thống nhận diện và cảnh báo tư thế ngồi học thông minh (Cá nhân & Lớp học KHKT Pro)",
 };
 
 // viewport-fit=cover lets the camera fill the notch area; components pad with env(safe-area-inset-*)

@@ -1,6 +1,6 @@
 /**
  * Returns a gate that opens on the first call, then at most once per `intervalMs`.
- * Used to throttle AI detection and React updates (phones overheat when both run every frame).
+ * Used to throttle pose detection and React updates (phones overheat when both run every frame).
  */
 export function createRateGate(intervalMs: number): (nowMs: number) => boolean {
   let lastOpenMs = -Infinity;

@@ -32,7 +32,7 @@ export function useSessionTelemetry() {
   }, []);
 
   useEffect(() => {
-    addLog('Hệ thống AI Posture Guard sẵn sàng.', 'info');
+    addLog('Hệ thống Posture Guard sẵn sàng.', 'info');
   }, [addLog]);
 
   // Ticks accumulate here on every processed frame; flush() publishes them to React a few times a second

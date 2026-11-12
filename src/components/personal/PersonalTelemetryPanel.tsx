@@ -104,7 +104,7 @@ export function PersonalTelemetryPanel({
 
       {advisory && view === 'front' && (
         <p className="text-sm text-sky-100 bg-sky-950/50 border border-sky-500/30 rounded-xl p-3">
-          ℹ️ {advisoryMessage(advisory, baseline.levelChecked ?? false)}
+          {advisoryMessage(advisory, baseline.levelChecked ?? false)}
         </p>
       )}
 
@@ -217,7 +217,7 @@ export function RulerCalibration({ focalCalibrated, canMeasureIris, onCalibrateF
   return (
     <div className="space-y-2 text-sm text-slate-400">
       <div className="font-semibold text-slate-200">
-        📏 Hiệu chỉnh khoảng cách bằng thước {focalCalibrated ? '(đã hiệu chỉnh)' : ''}
+        Hiệu chỉnh khoảng cách bằng thước {focalCalibrated ? '(đã hiệu chỉnh)' : ''}
       </div>
       <p>
         Dùng thước đo khoảng cách từ mắt em đến camera, nhập vào ô bên dưới rồi bấm nút trong lúc nhìn thẳng camera. Máy

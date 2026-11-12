@@ -111,7 +111,7 @@ export function SettingsSheet(props: SettingsSheetProps) {
       <div className="flex max-h-[85dvh] flex-col rounded-t-3xl border-t border-slate-700 bg-slate-900 lg:h-full lg:max-h-none lg:rounded-none lg:rounded-l-3xl lg:border-l lg:border-t-0">
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-5 py-3">
           <h2 id="settings-title" className="text-lg font-bold">
-            ⚙️ Cài đặt
+            Cài đặt
           </h2>
           <button
             type="button"
@@ -130,8 +130,8 @@ export function SettingsSheet(props: SettingsSheetProps) {
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Chế độ">
                 {(
                   [
-                    ['personal', '👤 Cá nhân', '1 học sinh, có hiệu chuẩn riêng'],
-                    ['classroom', '🏫 Lớp học', 'Tối đa 6 học sinh cùng lúc'],
+                    ['personal', 'Cá nhân', '1 học sinh, có hiệu chuẩn riêng'],
+                    ['classroom', 'Lớp học', 'Tối đa 6 học sinh cùng lúc'],
                   ] as const
                 ).map(([value, label, caption]) => (
                   <button
@@ -192,17 +192,17 @@ export function SettingsSheet(props: SettingsSheetProps) {
                   className="flex min-h-[48px] w-full items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
                 >
                   {props.isCameraRunning
-                    ? `🔄 Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
-                    : `🔄 Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
+                    ? `Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
+                    : `Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
                 </button>
-                <Toggle label="🪞 Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
+                <Toggle label="Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
               </div>
             </Section>
 
             <Section title="Cảnh báo">
               <div className="space-y-3">
                 <div>
-                  <div className="mb-1 text-sm text-slate-300">⏱️ Sai tư thế liên tục bao lâu mới cảnh báo</div>
+                  <div className="mb-1 text-sm text-slate-300">Sai tư thế liên tục bao lâu mới cảnh báo</div>
                   <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Độ trễ cảnh báo">
                     {DELAY_CHOICES.map((delay) => (
                       <button
@@ -218,8 +218,8 @@ export function SettingsSheet(props: SettingsSheetProps) {
                     ))}
                   </div>
                 </div>
-                <Toggle label="🔔 Beep" checked={props.soundEnabled} onChange={props.onToggleSound} />
-                <Toggle label="🗣️ Giọng nói" checked={props.speechEnabled} onChange={props.onToggleSpeech} />
+                <Toggle label="Beep" checked={props.soundEnabled} onChange={props.onToggleSound} />
+                <Toggle label="Giọng nói" checked={props.speechEnabled} onChange={props.onToggleSpeech} />
                 <AudioSettingsPanel
                   volume={props.volume}
                   soundEnabled={props.soundEnabled}
@@ -293,7 +293,7 @@ export function SettingsSheet(props: SettingsSheetProps) {
 function ClassroomExplainer() {
   return (
     <div className="space-y-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/30 p-3 text-sm text-indigo-200">
-      <div className="font-semibold text-indigo-300">💡 Nguyên lý hoạt động ở Chế độ Lớp học</div>
+      <div className="font-semibold text-indigo-300">Nguyên lý hoạt động ở Chế độ Lớp học</div>
       <p>
         • Hệ thống dùng mô hình <strong>MediaPipe Pose Landmarker</strong> quét đồng thời tới{' '}
         <strong>6 học sinh</strong> trong khung hình camera.

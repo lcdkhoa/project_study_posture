@@ -1,7 +1,7 @@
-# AI Posture Guard - Hướng Dẫn Kỹ Thuật Dành Cho AI Agent (agent.md)
+# Posture Guard - Hướng Dẫn Kỹ Thuật Dành Cho AI Agent (agent.md)
 
 > **Tài liệu kim chỉ nam (Agent Operational Guide)**
-> **Dự án:** AI Posture Guard - nhắc tư thế ngồi học (dự án KHKT của học sinh)
+> **Dự án:** Posture Guard - nhắc tư thế ngồi học (dự án KHKT của học sinh)
 > **Phiên bản:** PWA tĩnh (Next.js `output: 'export'`) chạy hoàn toàn trên trình duyệt, host trên Vercel
 > **Cập nhật lần cuối:** 2026-11-12
 
@@ -18,7 +18,7 @@ Chế độ Cá nhân có 2 vị trí camera: **chính diện** (cúi sát vở 
 > **Quy tắc khoa học:** mọi ngưỡng phải ghi nguồn trong `modules/posture/services/posture-science.ts` (`THRESHOLD_SOURCES` cho ngưỡng cảnh báo, `CALIBRATION_SOURCES` cho giới hạn khi hiệu chuẩn), phân biệt `standard` (chuẩn đã công bố) và `engineering` (nhóm tự chọn, cần thực nghiệm). Không được thêm con số "chuẩn" không có nguồn. Danh sách nguồn: `docs/references/nguon-khoa-hoc.html`. Ứng dụng không chẩn đoán gù/vẹo cột sống.
 
 ### Nguyên tắc cốt lõi (Golden Rules):
-1. **Không có backend:** mọi thứ chạy và lưu trên máy của người dùng (cài đặt, mốc hiệu chuẩn trong `localStorage`). Không API route, không server, không gửi hình hay dữ liệu đi đâu. Mô hình AI (`@mediapipe/tasks-vision`) chạy phía client bằng GPU/WASM.
+1. **Không có backend:** mọi thứ chạy và lưu trên máy của người dùng (cài đặt, mốc hiệu chuẩn trong `localStorage`). Không API route, không server, không gửi hình hay dữ liệu đi đâu. Mô hình ML (`@mediapipe/tasks-vision`) chạy phía client bằng GPU/WASM.
 2. **Phân tách ranh giới module:**
    - Tầng UI (`components/`) **KHÔNG ĐƯỢC** chứa phép toán vector/hình học; mọi tính toán đi qua `modules/vision/services/pose-analyzer.ts`.
    - Logic kiểm tra vi phạm và kích hoạt cảnh báo nằm trong `modules/posture/`.

@@ -39,7 +39,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
   if (isCalibrating) {
     return {
       tone: 'setup',
-      icon: '🎯',
+      icon: '',
       title: 'ĐANG HIỆU CHUẨN',
       detail: 'Làm theo hướng dẫn trên màn hình',
     };
@@ -48,7 +48,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
   if (evalResult.annotatedPoses.length === 0) {
     return {
       tone: 'idle',
-      icon: '👀',
+      icon: '',
       title: personal ? 'CHƯA THẤY HỌC SINH' : 'CHƯA THẤY HỌC SINH NÀO',
       detail: 'Hãy ngồi vào giữa khung hình, thấy rõ đầu và hai vai',
     };
@@ -57,7 +57,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
   if (evalResult.isConfirmedViolation) {
     return {
       tone: 'danger',
-      icon: '🚨',
+      icon: '',
       title: personal
         ? 'CẢNH BÁO TƯ THẾ SAI!'
         : `PHÁT HIỆN ${evalResult.violatingStudents.length} HỌC SINH NGỒI SAI!`,
@@ -71,7 +71,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
   if (evalResult.hasViolation) {
     return {
       tone: 'warn',
-      icon: '⚠️',
+      icon: '',
       title: 'Phát hiện lệch tư thế...',
       detail: evalResult.reasons.join(' • '),
     };
@@ -81,7 +81,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     // Without the student's own upright posture most measurements are unavailable
     return {
       tone: 'setup',
-      icon: '🎯',
+      icon: '',
       title: 'CHƯA HIỆU CHUẨN',
       detail:
         view === 'side'
@@ -92,7 +92,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
 
   return {
     tone: 'ok',
-    icon: '✅',
+    icon: '',
     title: personal ? 'TƯ THẾ CHUẨN' : 'LỚP HỌC ỔN ĐỊNH',
     detail: personal
       ? 'Tư thế đầu, vai và độ cúi sát vở đang ổn'

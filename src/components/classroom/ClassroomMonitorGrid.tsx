@@ -70,10 +70,10 @@ export function ClassroomMonitorGrid({ evalResult, isCalibrating }: ClassroomMon
               : 'bg-emerald-500/20 text-emerald-300';
 
             const statusLabel = isConfirmed
-              ? `🚨 ${student.reasons?.join(' + ') || 'Vi phạm'}`
+              ? `${student.reasons?.join(' + ') || 'Vi phạm'}`
               : isWarning
-              ? `⚠️ Đang lệch`
-              : '✅ Ngồi chuẩn';
+              ? `Đang lệch`
+              : 'Ngồi chuẩn';
 
             return (
               <div

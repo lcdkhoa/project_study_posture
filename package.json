@@ -1,6 +1,6 @@
 {
   "name": "ai-posture-guard",
-  "productName": "AI Posture Guard",
+  "productName": "Posture Guard",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -32,6 +32,6 @@
     "tailwindcss": "^3.4.16",
     "typescript": "^5.7.2"
   },
-  "description": "AI Posture Guard - giám sát tư thế học tập",
-  "author": "AI Posture Guard"
+  "description": "Posture Guard - giám sát tư thế học tập",
+  "author": "Posture Guard"
 }

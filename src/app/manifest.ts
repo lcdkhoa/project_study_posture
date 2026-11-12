@@ -5,7 +5,7 @@ export const dynamic = 'force-static';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'AI Posture Guard',
+    name: 'Posture Guard',
     short_name: 'Posture Guard',
     lang: 'vi',
     start_url: '/',

@@ -1,13 +1,13 @@
-# AI Posture Guard
+# Posture Guard
 
-Ứng dụng web nhắc em ngồi học đúng tư thế: camera điện thoại hoặc laptop nhìn em ngồi, AI (MediaPipe Pose) chạy
+Ứng dụng web nhắc em ngồi học đúng tư thế: camera điện thoại hoặc laptop nhìn em ngồi, thư viện MediaPipe Pose chạy
 ngay trên máy và nhắc bằng giọng nói khi em cúi sát vở, lệch vai hoặc cúi người/gập lưng. Không có máy chủ, **hình ảnh và
 dữ liệu không rời khỏi máy**. Ứng dụng chỉ nhắc nhở, không chẩn đoán bệnh.
 
 ## Dùng thử
 
 1. Mở link: `<URL Vercel>` (Android 13+ dùng Chrome, iPhone dùng Safari, laptop dùng Chrome/Edge).
-2. **Mở một lần khi có mạng và bật camera.** Lần mở đầu, app tự tải sẵn giao diện và toàn bộ giọng nói; mô hình AI và WASM
+2. **Mở một lần khi có mạng và bật camera.** Lần mở đầu, app tự tải sẵn giao diện và toàn bộ giọng nói; mô hình nhận diện và WASM
    được lưu khi camera bật lần đầu. Từ lần sau app chạy được cả khi tắt mạng.
 
 ### Cài lên màn hình chính

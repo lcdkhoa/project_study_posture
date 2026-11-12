@@ -16,13 +16,13 @@ export function SessionChips({ clockFormatted, goodPosturePercentage, alertCount
   return (
     <div className="flex flex-wrap justify-center gap-2" aria-label="Buổi học">
       <span className={chipClass} title="Thời gian học">
-        ⏱ {clockFormatted}
+        {clockFormatted}
       </span>
       <span className={chipClass} title="Tỷ lệ thời gian ngồi đúng">
-        👍 {goodPosturePercentage}%
+        {goodPosturePercentage}%
       </span>
       <span className={chipClass} title="Số lần nhắc">
-        🔔 {alertCount} lần
+        {alertCount} lần nhắc
       </span>
     </div>
   );

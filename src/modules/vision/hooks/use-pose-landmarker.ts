@@ -75,7 +75,7 @@ export function usePoseLandmarker() {
       setIsLoading(false);
       return landmarkerInstance;
     } catch (err: any) {
-      const message = `Không thể nạp mô hình AI MediaPipe: ${err.message || err}`;
+      const message = `Không thể nạp mô hình MediaPipe: ${err.message || err}`;
       setError(message);
       setIsLoading(false);
       return null;
