@@ -45,6 +45,8 @@ test('service worker skips Range, caches only 200 basic, refreshes the shell, in
 test('vercel.json parses, has a rule for /sw.js and runs the npm build hooks into out/', () => {
   const cfg = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.ok(cfg.headers.some((h: { source: string }) => h.source === '/sw.js'));
+  // Static export: the Next.js preset would look for .next/routes-manifest.json in out/ and fail
+  assert.equal(cfg.framework, null);
   assert.equal(cfg.buildCommand, 'npm run build');
   assert.equal(cfg.outputDirectory, 'out');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));

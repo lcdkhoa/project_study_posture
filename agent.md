@@ -34,7 +34,7 @@ Chế độ Cá nhân có 2 vị trí camera: **chính diện** (cúi sát vở 
 project_study_posture/
 ├── agent.md                         # Tài liệu này
 ├── README.md                        # Hướng dẫn người dùng + lập trình viên
-├── vercel.json                      # buildCommand/outputDirectory (để chạy pre/postbuild) + header cache
+├── vercel.json                      # framework null (web tĩnh) + buildCommand/outputDirectory (để chạy pre/postbuild) + header cache
 ├── docs/                            # Spec, plan, tài liệu tham khảo khoa học
 ├── scripts/
 │   ├── prepare-assets.mjs           # Chép WASM MediaPipe vào public/mediapipe (không commit)

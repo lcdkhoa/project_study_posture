@@ -20,9 +20,10 @@ dữ liệu không rời khỏi máy**. Ứng dụng chỉ nhắc nhở, không 
 
 ## Đưa lên Vercel
 
-Vercel → **Add New → Project → Import Git Repository** → chọn repo → Framework **Next.js** → giữ mặc định → **Deploy**.
-Mỗi nhánh có một link xem thử riêng. `vercel.json` đã đặt lệnh build `npm run build` và thư mục `out`, để bước
-chuẩn bị WASM (`prebuild`) và bước ghi phiên bản cache cho service worker (`postbuild`) luôn chạy.
+Vercel → **Add New → Project → Import Git Repository** → chọn repo → giữ mặc định → **Deploy**.
+Mỗi nhánh có một link xem thử riêng. `vercel.json` đặt `"framework": null` (app là web tĩnh, không dùng preset
+Next.js — preset đó đòi file `routes-manifest.json` của server Next và báo lỗi), lệnh build `npm run build` và thư
+mục `out`, để bước chuẩn bị WASM (`prebuild`) và bước ghi phiên bản cache cho service worker (`postbuild`) luôn chạy.
 Đổi file trong `public/audio`, `public/models` hoặc nâng MediaPipe → bản build mới tự đổi tên cache, máy người dùng tự tải lại.
 
 ## Giọng nói cảnh báo
