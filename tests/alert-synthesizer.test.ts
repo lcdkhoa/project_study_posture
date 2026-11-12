@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AlertSynthesizer } from '../src/modules/posture/services/alert-synthesizer.ts';
 
-function makeFakes(fetchResult: ArrayBuffer | null = null) {
+function makeFakes(fetchResult: ArrayBuffer | null | Error = null) {
   const calls = { resume: 0, primeSpeech: 0, fetchClip: 0, spoken: [] as string[], started: 0 };
   const node = () => ({
     connect() {},
@@ -34,6 +34,7 @@ function makeFakes(fetchResult: ArrayBuffer | null = null) {
     createContext: () => ctx as unknown as AudioContext,
     fetchClip: async () => {
       calls.fetchClip++;
+      if (fetchResult instanceof Error) throw fetchResult;
       return fetchResult;
     },
     speak: (text: string) => {
@@ -64,6 +65,34 @@ test('playVoice falls back once and remembers missing clip', async () => {
   await synth.playVoice('generic', 'fallback text');
   assert.equal(calls.fetchClip, 1);
   assert.deepEqual(calls.spoken, ['fallback text', 'fallback text']);
+});
+
+test('playVoice speaks the fallback on a network error but retries the clip next time', async () => {
+  const { calls, deps } = makeFakes(new TypeError('Failed to fetch'));
+  const synth = new AlertSynthesizer(5000, deps);
+  await synth.playVoice('generic', 'fallback text');
+  assert.deepEqual(calls.spoken, ['fallback text']);
+  await synth.playVoice('generic', 'fallback text');
+  assert.equal(calls.fetchClip, 2, 'offline error must not mark the clip missing');
+  assert.deepEqual(calls.spoken, ['fallback text', 'fallback text']);
+});
+
+test('playVoice plays the clip once the network is back after an offline error', async () => {
+  const { calls, deps } = makeFakes();
+  let online = false;
+  const synth = new AlertSynthesizer(5000, {
+    ...deps,
+    fetchClip: async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+      return new ArrayBuffer(8);
+    },
+  });
+  await synth.playVoice('generic', 'x');
+  assert.equal(calls.started, 0);
+  online = true;
+  await synth.playVoice('generic', 'x');
+  assert.equal(calls.started, 1);
+  assert.deepEqual(calls.spoken, ['x']);
 });
 
 test('playVoice plays a decoded clip and caches it', async () => {

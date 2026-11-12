@@ -9,7 +9,10 @@ export interface FeedbackOptions {
 /** Browser services the synthesizer needs; tests inject fakes. */
 export interface AudioDeps {
   createContext(): AudioContext | null;
-  /** Raw clip bytes, or null when the file is missing (404 / offline). */
+  /**
+   * Raw clip bytes, or null when the server says the file is missing (404 / non-OK).
+   * Rejects on a network failure (offline, not yet cached) so the caller can retry later.
+   */
   fetchClip(url: string): Promise<ArrayBuffer | null>;
   speak(text: string, volume: number): void;
   /** Silent utterance inside a tap so later speech is allowed (iOS). */
@@ -23,12 +26,9 @@ const defaultDeps: AudioDeps = {
     return Ctor ? new Ctor() : null;
   },
   async fetchClip(url) {
-    try {
-      const res = await fetch(url);
-      return res.ok ? await res.arrayBuffer() : null;
-    } catch {
-      return null;
-    }
+    // A network error rejects here on purpose: it is not proof the clip is missing
+    const res = await fetch(url);
+    return res.ok ? await res.arrayBuffer() : null;
   },
   speak(text, volume) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -193,17 +193,29 @@ export class AlertSynthesizer {
     this.currentSource = null;
   }
 
-  private async loadBuffer(clip: AlertClipKey, ctx: AudioContext): Promise<AudioBuffer | null> {
+  /**
+   * 'missing' = the file is absent or undecodable (stop trying this session);
+   * 'retry' = network failure (speak the fallback now, try the file again next time).
+   */
+  private async loadBuffer(
+    clip: AlertClipKey,
+    ctx: AudioContext,
+  ): Promise<AudioBuffer | 'missing' | 'retry'> {
     const cached = this.buffers.get(clip);
     if (cached) return cached;
-    const bytes = await this.deps.fetchClip(alertClipUrl(clip));
-    if (!bytes) return null;
+    let bytes: ArrayBuffer | null;
+    try {
+      bytes = await this.deps.fetchClip(alertClipUrl(clip));
+    } catch {
+      return 'retry';
+    }
+    if (!bytes) return 'missing';
     try {
       const buffer = await ctx.decodeAudioData(bytes);
       this.buffers.set(clip, buffer);
       return buffer;
     } catch {
-      return null;
+      return 'missing';
     }
   }
 
@@ -224,12 +236,14 @@ export class AlertSynthesizer {
     this.stopCurrent();
 
     const ctx = this.getContext();
-    const buffer = ctx ? await this.loadBuffer(clip, ctx) : null;
-    if (!ctx || !buffer) {
-      if (ctx) this.missingClips.add(clip);
+    const loaded = ctx ? await this.loadBuffer(clip, ctx) : 'retry';
+    if (!ctx || typeof loaded === 'string') {
+      // Only a confirmed 404 / undecodable file is remembered; offline errors retry next time
+      if (loaded === 'missing') this.missingClips.add(clip);
       if (seq === this.voiceSeq) this.speakText(fallbackText);
       return;
     }
+    const buffer = loaded;
     if (seq !== this.voiceSeq) return; // a newer clip took over while this one loaded
 
     try {
