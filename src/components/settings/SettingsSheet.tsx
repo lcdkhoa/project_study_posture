@@ -50,7 +50,7 @@ interface SettingsSheetProps {
   onResetStats: () => void;
 }
 
-const DELAY_CHOICES = [2, 3, 5] as const;
+const DELAY_CHOICES = [3, 5, 7] as const;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (

@@ -5,7 +5,7 @@ import type { CameraView } from '../vision/types/vision.types.ts';
 export interface SystemSettings {
   thresholds: PostureThresholds; // Ngưỡng cảnh báo (nguồn từng ngưỡng: posture-science.ts)
   cameraView: CameraView;        // Camera đặt chính diện hay bên hông
-  detectionDelaySeconds: number; // Độ trễ xác nhận vi phạm (2, 3, 5s)
+  detectionDelaySeconds: number; // Độ trễ xác nhận vi phạm (3, 5, 7s)
   soundAlertEnabled: boolean;    // Bật/tắt âm thanh cảnh báo
   speechAlertEnabled: boolean;   // Bật/tắt giọng đọc tiếng Việt
   mirrorCamera: boolean;         // Trạng thái lật gương camera
