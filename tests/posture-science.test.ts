@@ -7,6 +7,8 @@ import {
   DEFAULT_THRESHOLDS,
   THRESHOLD_SOURCES,
   CALIBRATION_SOURCES,
+  getRulaNeckLabel,
+  getThresholdSourceNote,
 } from '../src/modules/posture/services/posture-science.ts';
 import { DEFAULT_CALIBRATION_CONFIG } from '../src/modules/posture/services/calibration-guide.ts';
 import {
@@ -114,4 +116,12 @@ test('smoothing is frame-rate independent and dampens jitter', () => {
   const spike = { ...base, shoulderTiltSignedDeg: 20 };
   const smoothed = smoothMetrics(base, spike, 1 / 30);
   assert.ok((smoothed.shoulderTiltSignedDeg ?? 0) < 2, 'a one-frame spike is mostly filtered out');
+});
+
+test('localized RULA labels and threshold notes support English', () => {
+  assert.match(getRulaNeckLabel(3, 'en'), /RULA 3/);
+  assert.match(getRulaNeckLabel(4, 'en'), /extension/i);
+  assert.match(getRulaNeckLabel(3, 'vi'), /Cúi trên 20°/);
+  assert.match(getThresholdSourceNote('maxNeckFlexionDeg', 'en'), /RULA/);
+  assert.match(getThresholdSourceNote('maxProximityRatio', 'vi'), /cúi sát vở/i);
 });

@@ -16,6 +16,7 @@ export const UPPER_BODY_CONNECTIONS = [
 export interface RenderOptions {
   isMirrored: boolean;
   showBoundingBoxes?: boolean;
+  defaultLabel?: string;
 }
 
 export class CanvasRenderer {
@@ -87,7 +88,7 @@ export class CanvasRenderer {
 
         // Tag background
         ctx.font = 'bold 12px Inter, sans-serif';
-        const labelText = item.label || 'Học sinh';
+        const labelText = item.label || options.defaultLabel || 'Học sinh';
         const textWidth = ctx.measureText(labelText).width;
         const tagY = Math.max(22, boxTop);
 

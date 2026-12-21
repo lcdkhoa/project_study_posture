@@ -10,6 +10,7 @@ import type {
   AlertEvent,
 } from '../types/posture.types.ts';
 import { exceedsAbove, exceedsBelow, HYSTERESIS, rulaNeckScore } from './posture-science.ts';
+import { DEFAULT_LOCALE, formatStudentId, type Locale } from '../../i18n/index.ts';
 
 export const EMPTY_EVALUATION: EvaluationResult = {
   annotatedPoses: [],
@@ -57,6 +58,7 @@ export interface PersonalEvaluationContext {
   delaySeconds: number;
   eyeDistanceCm?: number;          // Live iris measurement (front view), if a face was found
   previous?: PostureTelemetry;     // Last frame's flags, for hysteresis
+  locale?: Locale;
 }
 
 /**
@@ -161,28 +163,34 @@ export function measureSide(
   };
 }
 
-export function describeViolations(t: PostureTelemetry): { reasons: string[]; kinds: ViolationKind[] } {
+export function describeViolations(
+  t: PostureTelemetry,
+  locale: Locale = DEFAULT_LOCALE
+): { reasons: string[]; kinds: ViolationKind[] } {
+  const en = locale === 'en';
   const reasons: string[] = [];
   const kinds = new Set<ViolationKind>();
   // Front personal view: a dropped head or a close face both mean "leaning in to the book"
   if (t.isTooClose || t.isHeadDropped) {
-    reasons.push('Cúi sát vở');
+    reasons.push(en ? 'Too close' : 'Cúi sát vở');
     kinds.add('close');
   }
   if (t.isTilted) {
-    reasons.push('Lệch vai');
+    reasons.push(en ? 'Uneven shoulders' : 'Lệch vai');
     kinds.add('tilt');
   }
   if (t.isHeadTilted) {
-    reasons.push('Nghiêng đầu');
+    reasons.push(en ? 'Head tilt' : 'Nghiêng đầu');
     kinds.add('tilt');
   }
   if (t.isNeckFlexed) {
-    reasons.push(`Cúi cổ ${Math.round(t.neckFlexionDeg ?? 0)}°`);
+    const deg = Math.round(t.neckFlexionDeg ?? 0);
+    reasons.push(en ? `Neck flexion ${deg}°` : `Cúi cổ ${deg}°`);
     kinds.add('slouch');
   }
   if (t.isTrunkFlexed) {
-    reasons.push(`Gập người ${Math.round(t.trunkFlexionDeg ?? 0)}°`);
+    const deg = Math.round(t.trunkFlexionDeg ?? 0);
+    reasons.push(en ? `Trunk flexion ${deg}°` : `Gập người ${deg}°`);
     kinds.add('slouch');
   }
   return { reasons, kinds: [...kinds] };
@@ -198,14 +206,20 @@ export function evaluatePersonalPosture(
   ctx: PersonalEvaluationContext
 ): EvaluationResult {
   const { view, baseline, thresholds, delaySeconds } = ctx;
+  const locale = ctx.locale ?? DEFAULT_LOCALE;
+  const en = locale === 'en';
   const primary = pickPrimaryPose(poseList, view);
   if (!primary) {
     return {
       ...EMPTY_EVALUATION,
       reasons: [
         view === 'side'
-          ? 'Không thấy rõ tai, vai và hông của học sinh từ bên hông'
-          : 'Không thấy rõ học sinh trong khung hình',
+          ? en
+            ? 'Cannot clearly see ear, shoulder, and hip from the side'
+            : 'Không thấy rõ tai, vai và hông của học sinh từ bên hông'
+          : en
+            ? 'Cannot clearly see the student in frame'
+            : 'Không thấy rõ học sinh trong khung hình',
       ],
     };
   }
@@ -214,7 +228,7 @@ export function evaluatePersonalPosture(
     view === 'side'
       ? measureSide(primary.metrics, baseline, thresholds, ctx.previous)
       : measureFront(primary.metrics, baseline, thresholds, ctx.eyeDistanceCm, ctx.previous);
-  const { reasons, kinds } = describeViolations(telemetry);
+  const { reasons, kinds } = describeViolations(telemetry, locale);
   const hasViolation = kinds.length > 0;
 
   const newDuration = hasViolation ? currentBadDuration + dt : 0;
@@ -228,7 +242,21 @@ export function evaluatePersonalPosture(
     ...primary,
     isViolating: isConfirmedViolation,
     isWarning: hasViolation && !isConfirmedViolation,
-    label: isConfirmedViolation ? 'SAI TƯ THẾ!' : hasViolation ? 'Đang lệch' : calibrated ? 'Chuẩn' : 'Chưa hiệu chuẩn',
+    label: isConfirmedViolation
+      ? en
+        ? 'POOR POSTURE!'
+        : 'SAI TƯ THẾ!'
+      : hasViolation
+        ? en
+          ? 'Drifting'
+          : 'Đang lệch'
+        : calibrated
+          ? en
+            ? 'Good'
+            : 'Chuẩn'
+          : en
+            ? 'Not calibrated'
+            : 'Chưa hiệu chuẩn',
     reasons,
   };
 
@@ -238,7 +266,7 @@ export function evaluatePersonalPosture(
     isConfirmedViolation,
     violationDuration: newDuration,
     reasons,
-    violatingStudents: isConfirmedViolation ? ['Bạn'] : [],
+    violatingStudents: isConfirmedViolation ? [en ? 'You' : 'Bạn'] : [],
     violationKinds: kinds,
     newAlerts,
     telemetry,
@@ -372,8 +400,10 @@ export function evaluateClassroomPosture(
   state: ClassroomState,
   thresholds: PostureThresholds,
   delaySeconds: number,
-  isMirrored: boolean
+  isMirrored: boolean,
+  locale: Locale = DEFAULT_LOCALE
 ): ClassroomEvaluation {
+  const en = locale === 'en';
   // Only students with both shoulders in view can be measured
   poseList = poseList.filter((p) => p.metrics.hasBothShoulders);
   const sorted = sortStudentsLeftToRight(poseList, isMirrored);
@@ -405,18 +435,24 @@ export function evaluateClassroomPosture(
 
     return {
       ...EMPTY_EVALUATION,
-      annotatedPoses: sorted.map((pose, i) => ({
-        ...pose,
-        isViolating: false,
-        label: `${tracks[i]!.id}: đang ghi mốc`,
-        studentId: tracks[i]!.id,
-      })),
+      annotatedPoses: sorted.map((pose, i) => {
+        const displayId = formatStudentId(tracks[i]!.id, locale);
+        return {
+          ...pose,
+          isViolating: false,
+          label: `${displayId}: ${en ? 'recording baseline' : 'đang ghi mốc'}`,
+          studentId: tracks[i]!.id,
+        };
+      }),
       calibratedStudents,
     };
   }
 
   if (poseList.length === 0) {
-    return { ...EMPTY_EVALUATION, reasons: ['Không phát hiện học sinh trong khung hình'] };
+    return {
+      ...EMPTY_EVALUATION,
+      reasons: [en ? 'No students detected in frame' : 'Không phát hiện học sinh trong khung hình'],
+    };
   }
 
   let hasAnyViolation = false;
@@ -429,6 +465,7 @@ export function evaluateClassroomPosture(
   sorted.forEach((student, idx) => {
     const track = tracks[idx]!;
     const studentId = track.id;
+    const displayId = formatStudentId(studentId, locale);
     const m = student.metrics;
     const b = track.baseline;
 
@@ -450,11 +487,13 @@ export function evaluateClassroomPosture(
     const issueReasons: string[] = [];
     const kinds: ViolationKind[] = [];
     if (track.flags.drop) {
-      issueReasons.push('Cúi đầu');
+      issueReasons.push(en ? 'Head drop' : 'Cúi đầu');
       kinds.push('slouch');
     }
     if (track.flags.tilt || track.flags.headTilt) {
-      issueReasons.push(track.flags.tilt ? 'Lệch vai' : 'Nghiêng đầu');
+      issueReasons.push(
+        track.flags.tilt ? (en ? 'Uneven shoulders' : 'Lệch vai') : en ? 'Head tilt' : 'Nghiêng đầu'
+      );
       kinds.push('tilt');
     }
     kinds.forEach((k) => presentKinds.add(k));
@@ -468,22 +507,22 @@ export function evaluateClassroomPosture(
     if (hasIssue) hasAnyViolation = true;
     if (isConfirmed) {
       isAnyConfirmed = true;
-      violatingStudentNames.push(`${studentId} (${issueReasons.join(', ')})`);
+      violatingStudentNames.push(`${displayId} (${issueReasons.join(', ')})`);
     }
     if (isAlertRisingEdge(currentDuration, newDuration, delaySeconds)) {
       newAlerts.push({ studentId, kinds });
     }
 
-    const suffix = b ? '' : ' (chưa ghi mốc)';
+    const suffix = b ? '' : en ? ' (no baseline)' : ' (chưa ghi mốc)';
     annotatedPoses.push({
       ...student,
       isViolating: isConfirmed,
       isWarning: hasIssue && !isConfirmed,
       label: isConfirmed
-        ? `${studentId}: ${issueReasons.join(', ')}`
+        ? `${displayId}: ${issueReasons.join(', ')}`
         : hasIssue
-          ? `${studentId}: Lệch (${newDuration.toFixed(1)}s)`
-          : `${studentId}: OK${suffix}`,
+          ? `${displayId}: ${en ? 'Drifting' : 'Lệch'} (${newDuration.toFixed(1)}s)`
+          : `${displayId}: OK${suffix}`,
       studentId,
       reasons: issueReasons,
       readings: { hasBaseline: !!b, shoulderTiltDeg, headTiltDeg, headHeightPct },

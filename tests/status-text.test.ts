@@ -104,3 +104,25 @@ test('during calibration the status only points at the on-screen guidance', () =
     }
   }
 });
+
+test('English status descriptions match every state', () => {
+  assert.equal(describeStatus({ ...base, isPaused: true, evalResult: EMPTY_EVALUATION }, 'en').title, 'Paused');
+  assert.equal(
+    describeStatus({ ...base, isCalibrating: true, evalResult: EMPTY_EVALUATION }, 'en').title,
+    'CALIBRATING'
+  );
+  assert.equal(describeStatus({ ...base, evalResult: EMPTY_EVALUATION }, 'en').title, 'NO STUDENT DETECTED');
+  assert.match(
+    describeStatus(
+      {
+        ...base,
+        mode: 'classroom',
+        evalResult: result({ hasViolation: true, isConfirmedViolation: true, violatingStudents: ['HS #1', 'HS #2'] }),
+      },
+      'en'
+    ).title,
+    /2 STUDENTS/
+  );
+  assert.equal(describeStatus({ ...base, isCalibrated: false, evalResult: result({}) }, 'en').title, 'NOT CALIBRATED');
+  assert.equal(describeStatus({ ...base, evalResult: result({}) }, 'en').title, 'GOOD POSTURE');
+});

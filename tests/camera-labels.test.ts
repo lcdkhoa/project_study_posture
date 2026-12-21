@@ -42,3 +42,15 @@ test('empty labels fall back to a number, other labels are kept', () => {
   assert.equal(webcam.name, 'Integrated Camera (04f2:b6dd)');
   assert.equal(webcam.kind, 'other');
 });
+
+test('English locale formats camera option names and ultra-wide note', () => {
+  const options = listCameraOptions(
+    dev(['Front Camera', 'Back Camera', 'Back Ultra Wide Camera', 'Back Telephoto Camera']),
+    'en'
+  );
+  assert.deepEqual(
+    options.map((o) => o.name),
+    ['Front camera', 'Back camera – main', 'Back camera – ultra wide', 'Back camera – tele']
+  );
+  assert.match(options[2].note ?? '', /center/i);
+});

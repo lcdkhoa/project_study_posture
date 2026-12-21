@@ -1,4 +1,5 @@
 import type { PostureThresholds } from '../types/posture.types.ts';
+import { DEFAULT_LOCALE, type Locale } from '../../i18n/types.ts';
 
 /**
  * Where every default threshold comes from. Full references with links:
@@ -48,6 +49,25 @@ export const THRESHOLD_SOURCES: Record<keyof PostureThresholds, ThresholdSource>
   },
 };
 
+export const THRESHOLD_SOURCE_NOTES_EN: Record<keyof PostureThresholds, string> = {
+  maxNeckFlexionDeg:
+    'RULA (McAtamney & Corlett, 1993): neck flexion above 20° is the highest flexion band (score 3).',
+  maxTrunkFlexionDeg:
+    'RULA/REBA: trunk flexion of 0–20° and 20–60° are separate score bands; 20° comes from that scale.',
+  maxProximityRatio:
+    'Too close to book: face size relative to calibration (iris ratio, or shoulder width if unavailable). Under the pinhole model, 125% equals 1/1.25 = 80% of the upright distance. The camera measures head-to-device distance rather than head-to-book, so only change from calibration counts. Myopia studies (Gajjar & Ostrin 2022, PMID 34622560; Ip et al. 2008, PMID 18579757) associate near work under 30 cm with risk, with no standard for relative ratio: group-chosen and requires testing.',
+  maxShoulderAngle:
+    'No medical degree threshold exists for seated shoulder tilt. RULA adds a point for side bending without specifying degrees.',
+  maxHeadTiltDeg:
+    'RULA adds 1 point for sideways head tilt without specifying degrees; 10° is a group-chosen margin above sensor noise.',
+  minHeadHeightPct:
+    'A front camera lacks depth so it cannot convert head drop to flexion degrees. 85% is experimental; use side view for angles.',
+};
+
+export function getThresholdSourceNote(key: keyof PostureThresholds, locale: Locale = DEFAULT_LOCALE): string {
+  return locale === 'en' ? THRESHOLD_SOURCE_NOTES_EN[key] : THRESHOLD_SOURCES[key].note;
+}
+
 /**
  * Limits used by the guided calibration (values in DEFAULT_CALIBRATION_CONFIG,
  * calibration-guide.ts). None comes from a standard: all are group-chosen and must be
@@ -94,6 +114,17 @@ export const RULA_NECK_LABELS: Record<1 | 2 | 3 | 4, string> = {
   3: 'Cúi trên 20° (RULA 3)',
   4: 'Ngửa cổ (RULA 4)',
 };
+
+export const RULA_NECK_LABELS_EN: Record<1 | 2 | 3 | 4, string> = {
+  1: 'Flexion 0–10° (RULA 1)',
+  2: 'Flexion 10–20° (RULA 2)',
+  3: 'Flexion > 20° (RULA 3)',
+  4: 'Neck extension (RULA 4)',
+};
+
+export function getRulaNeckLabel(score: 1 | 2 | 3 | 4, locale: Locale = DEFAULT_LOCALE): string {
+  return locale === 'en' ? RULA_NECK_LABELS_EN[score] : RULA_NECK_LABELS[score];
+}
 
 /**
  * Hysteresis: once a flag is on, the value must come back past the threshold by `margin`

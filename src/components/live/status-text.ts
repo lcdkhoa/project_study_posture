@@ -1,5 +1,6 @@
 import type { EvaluationResult, PostureMode } from '../../modules/posture/types/posture.types.ts';
 import type { CameraView } from '../../modules/vision/types/vision.types.ts';
+import { DEFAULT_LOCALE, getMessages, type Locale } from '../../modules/i18n/index.ts';
 
 export type StatusTone = 'ok' | 'warn' | 'danger' | 'idle' | 'setup';
 
@@ -24,15 +25,19 @@ export interface StatusText {
  * The one-line status shown above the camera: what the student should know right now.
  * Order matters: paused, calibrating, nobody in frame, confirmed alert, warning, not calibrated, fine.
  */
-export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused, isCalibrating }: StatusInput): StatusText {
+export function describeStatus(
+  { evalResult, mode, view, isCalibrated, isPaused, isCalibrating }: StatusInput,
+  locale: Locale = DEFAULT_LOCALE
+): StatusText {
+  const s = getMessages(locale).status;
   const personal = mode === 'personal';
 
   if (isPaused) {
     return {
       tone: 'idle',
       icon: '⏸',
-      title: 'Đang tạm dừng',
-      detail: 'Máy không đo và không cảnh báo. Bấm Tiếp tục để học tiếp.',
+      title: s.pausedTitle,
+      detail: s.pausedDetail,
     };
   }
 
@@ -40,8 +45,8 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     return {
       tone: 'setup',
       icon: '',
-      title: 'ĐANG HIỆU CHUẨN',
-      detail: 'Làm theo hướng dẫn trên màn hình',
+      title: s.calibratingTitle,
+      detail: s.calibratingDetail,
     };
   }
 
@@ -49,8 +54,8 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     return {
       tone: 'idle',
       icon: '',
-      title: personal ? 'CHƯA THẤY HỌC SINH' : 'CHƯA THẤY HỌC SINH NÀO',
-      detail: 'Hãy ngồi vào giữa khung hình, thấy rõ đầu và hai vai',
+      title: personal ? s.noPersonPersonalTitle : s.noPersonClassroomTitle,
+      detail: s.noPersonDetail,
     };
   }
 
@@ -58,13 +63,9 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     return {
       tone: 'danger',
       icon: '',
-      title: personal
-        ? 'CẢNH BÁO TƯ THẾ SAI!'
-        : `PHÁT HIỆN ${evalResult.violatingStudents.length} HỌC SINH NGỒI SAI!`,
+      title: personal ? s.dangerPersonalTitle : s.dangerClassroomTitle(evalResult.violatingStudents.length),
       detail:
-        evalResult.reasons.length > 0
-          ? evalResult.reasons.join(' • ') + ' — Hãy ngồi thẳng lưng lên!'
-          : 'Hãy chỉnh lại tư thế ngồi!',
+        evalResult.reasons.length > 0 ? s.dangerDetailWithReasons(evalResult.reasons.join(' • ')) : s.dangerDetailGeneric,
     };
   }
 
@@ -72,7 +73,7 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     return {
       tone: 'warn',
       icon: '',
-      title: 'Phát hiện lệch tư thế...',
+      title: s.warnTitle,
       detail: evalResult.reasons.join(' • '),
     };
   }
@@ -82,20 +83,15 @@ export function describeStatus({ evalResult, mode, view, isCalibrated, isPaused,
     return {
       tone: 'setup',
       icon: '',
-      title: 'CHƯA HIỆU CHUẨN',
-      detail:
-        view === 'side'
-          ? 'Bấm Hiệu chuẩn để đo góc cúi cổ và gập người'
-          : 'Bấm Hiệu chuẩn để đo cúi đầu và so với tư thế ngồi thẳng của em',
+      title: s.uncalibratedTitle,
+      detail: view === 'side' ? s.uncalibratedSideDetail : s.uncalibratedFrontDetail,
     };
   }
 
   return {
     tone: 'ok',
     icon: '',
-    title: personal ? 'TƯ THẾ CHUẨN' : 'LỚP HỌC ỔN ĐỊNH',
-    detail: personal
-      ? 'Tư thế đầu, vai và độ cúi sát vở đang ổn'
-      : 'Tất cả học sinh trong khung hình đang giữ tư thế ngồi tốt',
+    title: personal ? s.okPersonalTitle : s.okClassroomTitle,
+    detail: personal ? s.okPersonalDetail : s.okClassroomDetail,
   };
 }

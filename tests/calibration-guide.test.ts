@@ -341,3 +341,10 @@ test('advisoryMessage drops the camera-level hint once the level was checked', (
   assert.ok(advisoryMessage(a, false).includes('kiểm tra camera'));
   assert.ok(advisoryMessage(a, true).includes('khám sàng lọc'));
 });
+
+test('advisoryMessage supports English', () => {
+  const a = { shoulderAsymmetryDeg: 10 };
+  assert.match(advisoryMessage(a, false, 'en'), /check that the camera is level/i);
+  assert.ok(!advisoryMessage(a, true, 'en').toLowerCase().includes('check that the camera is level'));
+  assert.match(advisoryMessage(a, true, 'en'), /screening/i);
+});

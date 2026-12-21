@@ -2,6 +2,7 @@ import type { CameraView, PoseMetrics } from '../../vision/types/vision.types.ts
 import type { PostureBaseline } from '../types/posture.types.ts';
 import type { AlertClipKey } from './alert-phrases.ts';
 import { median } from './posture-evaluator-core.ts';
+import { DEFAULT_LOCALE, type Locale } from '../../i18n/types.ts';
 
 /**
  * Guided calibration state machine (pure, frame-driven), usable by a student alone:
@@ -548,12 +549,43 @@ export const FRAMING_HINTS: Record<CameraView, Record<FramingIssue, string>> = {
   },
 };
 
+export const FRAMING_HINTS_EN: Record<CameraView, Record<FramingIssue, string>> = {
+  front: {
+    'no-person': 'Cannot see you yet. Sit inside the dashed guide with your head and both shoulders visible.',
+    'off-center': 'Move slightly toward the center of the dashed guide.',
+    'too-far': "You're too far away. Move a little closer to the camera.",
+    'too-close': "You're too close. Move a little farther from the camera.",
+  },
+  side: {
+    'no-person':
+      'Cannot clearly see your ear, shoulder, and hip. Place the camera at hip height, 1–2 m away, showing your upper body.',
+    'off-center': 'Adjust the camera so you are centered in the frame.',
+    'too-far': 'Camera is too far away. Move it closer.',
+    'too-close': 'Camera is too close. Move it back so your head and hip are visible.',
+  },
+};
+
+export function getFramingHint(view: CameraView, issue: FramingIssue, locale: Locale = DEFAULT_LOCALE): string {
+  return (locale === 'en' ? FRAMING_HINTS_EN : FRAMING_HINTS)[view][issue];
+}
+
 export const FAILURE_MESSAGES: Record<CalibrationFailure, string> = {
   slouched: 'Em đang cúi khi ghi. Ngồi thẳng lưng rồi thử lại.',
   'not-framed': 'Không thấy rõ em trong khung hình. Kiểm tra ánh sáng, ngồi vào giữa khung rồi thử lại.',
   'too-few-samples': 'Không đủ hình để đo. Ngồi yên trong khung hình rồi thử lại.',
   moving: 'Em cử động nhiều quá. Ngồi yên 3 giây rồi thử lại.',
 };
+
+export const FAILURE_MESSAGES_EN: Record<CalibrationFailure, string> = {
+  slouched: 'You were leaning forward while recording. Sit up straight and try again.',
+  'not-framed': 'Could not see you clearly in frame. Check lighting, sit centered, and try again.',
+  'too-few-samples': 'Not enough frames captured. Sit still inside the frame and try again.',
+  moving: 'You moved too much. Hold still for 3 seconds and try again.',
+};
+
+export function getFailureMessage(failure: CalibrationFailure, locale: Locale = DEFAULT_LOCALE): string {
+  return (locale === 'en' ? FAILURE_MESSAGES_EN : FAILURE_MESSAGES)[failure];
+}
 
 /** The advisory follows from a saved front-view baseline, so it does not need to be stored. */
 export function advisoryFromBaseline(baseline: PostureBaseline, asymmetryAdvisoryDeg: number): CalibrationAdvisory | undefined {
@@ -567,7 +599,20 @@ export function advisoryFromBaseline(baseline: PostureBaseline, asymmetryAdvisor
  * idiopathic scoliosis (Yan et al., Front. Pediatr. 2020) and screening uses the forward bend
  * test (AAOS/SRS/POSNA/AAP statement, 2016). A camera that is not level gives the same reading.
  */
-export function advisoryMessage(advisory: CalibrationAdvisory, levelChecked: boolean): string {
+export function advisoryMessage(
+  advisory: CalibrationAdvisory,
+  levelChecked: boolean,
+  locale: Locale = DEFAULT_LOCALE
+): string {
+  if (locale === 'en') {
+    const levelHint = levelChecked ? '' : 'Please check that the camera is level. ';
+    return (
+      `While sitting upright, your shoulder line still tilts by about ${advisory.shoulderAsymmetryDeg.toFixed(0)}°. ` +
+      levelHint +
+      'If the camera is level and your shoulders remain uneven, consider asking a school nurse ' +
+      'for a spine screening (Adam forward bend test). This app cannot diagnose scoliosis.'
+    );
+  }
   const levelHint = levelChecked ? '' : 'Hãy kiểm tra camera có đặt thẳng không. ';
   return (
     `Khi ngồi thẳng, đường vai của em vẫn nghiêng khoảng ${advisory.shoulderAsymmetryDeg.toFixed(0)}°. ` +

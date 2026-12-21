@@ -338,3 +338,30 @@ test('front view: head drop and a close face give one "Cúi sát vở" reason', 
   assert.deepEqual(r.reasons, ['Cúi sát vở']);
   assert.deepEqual(r.violationKinds, ['close']);
 });
+
+test('English locale formats personal reasons and classroom labels without changing track ids', () => {
+  const front = evaluatePersonalPosture(
+    [makePose({ shoulderTiltSignedDeg: 12, neckVerticalRatio: 0.45 })],
+    0.1,
+    0,
+    ctx({ locale: 'en' })
+  );
+  assert.ok(front.reasons.includes('Too close'));
+  assert.ok(front.reasons.includes('Uneven shoulders'));
+  assert.equal(front.annotatedPoses[0].label, 'Drifting');
+
+  const side = evaluatePersonalPosture(
+    [sidePose({ neckAngleDeg: 40, trunkAngleDeg: 30 })],
+    0.1,
+    0,
+    ctx({ view: 'side', baseline: sideBaseline, locale: 'en' })
+  );
+  assert.ok(side.reasons.includes('Neck flexion 25°'));
+  assert.ok(side.reasons.includes('Trunk flexion 25°'));
+
+  const state = createClassroomState();
+  recordBaseline(state, [student(0.5)]);
+  const cls = evaluateClassroomPosture([student(0.5)], 0.1, state, DEFAULT_THRESHOLDS, 3, false, 'en');
+  assert.equal(cls.annotatedPoses[0].studentId, 'HS #1');
+  assert.equal(cls.annotatedPoses[0].label, 'Student #1: OK');
+});
