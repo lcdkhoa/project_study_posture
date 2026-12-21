@@ -68,6 +68,7 @@ function makeFakeOut(): string {
   put('_next/static/chunks/app-abc.js', 'js');
   put('_next/static/css/app.css', 'css');
   put('audio/close.mp3', 'mp3-close');
+  put('audio/en/close.mp3', 'mp3-close-en');
   put('audio/README.md', 'not a clip');
   put('models/pose_landmarker_lite.task', 'model');
   put('mediapipe/wasm/vision_wasm_internal.wasm', 'wasm');
@@ -91,6 +92,7 @@ test('finalize-sw fills the cache versions and precache list', () => {
       '/_next/static/chunks/app-abc.js',
       '/_next/static/css/app.css',
       '/audio/close.mp3',
+      '/audio/en/close.mp3',
     ]) {
       assert.ok(sw.includes(`"${url}"`), url);
     }

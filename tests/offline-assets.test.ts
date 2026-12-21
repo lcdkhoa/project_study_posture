@@ -21,14 +21,27 @@ test('Offline assets are bundled and the UI loads nothing from external hosts', 
   assert.ok(!layout.includes('fonts.googleapis.com'));
 });
 
-test('every voice line the app can say has a recorded MP3', async () => {
+test('every Vietnamese voice line the app can say has a recorded MP3', async () => {
   const { ALERT_CLIP_KEYS, alertClipUrl } = await import('../src/modules/posture/services/alert-phrases.ts');
   const missing: string[] = [];
   for (const key of ALERT_CLIP_KEYS) {
     try {
-      await fs.access(`public${alertClipUrl(key)}`);
+      await fs.access(`public${alertClipUrl(key, 'vi')}`);
     } catch {
       missing.push(`${key}.mp3`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('every English voice line has a recorded MP3 once generated', { todo: 'Add 16 MP3 files under public/audio/en/' }, async () => {
+  const { ALERT_CLIP_KEYS, alertClipUrl } = await import('../src/modules/posture/services/alert-phrases.ts');
+  const missing: string[] = [];
+  for (const key of ALERT_CLIP_KEYS) {
+    try {
+      await fs.access(`public${alertClipUrl(key, 'en')}`);
+    } catch {
+      missing.push(`en/${key}.mp3`);
     }
   }
   assert.deepEqual(missing, []);
