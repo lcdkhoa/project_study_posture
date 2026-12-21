@@ -3,6 +3,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import type { SessionStats, LogEntry } from '../types/analytics.types.ts';
 import type { AlertEvent, ViolationKind } from '../../posture/types/posture.types.ts';
+import { DEFAULT_LOCALE, getMessages, intlLocale, type Locale } from '../../i18n/index.ts';
 
 const EMPTY_STATS: SessionStats = {
   totalSeconds: 0,
@@ -14,14 +15,16 @@ const EMPTY_STATS: SessionStats = {
   postureSeconds: { close: 0, tilt: 0, slouch: 0 },
 };
 
-export function useSessionTelemetry() {
+export function useSessionTelemetry(locale: Locale = DEFAULT_LOCALE) {
   const [stats, setStats] = useState<SessionStats>(EMPTY_STATS);
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
 
   // Starts empty: a timestamp rendered on the server would not match the client (hydration error)
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const addLog = useCallback((message: string, type: 'info' | 'alert' | 'success' = 'info') => {
-    const timestamp = new Date().toLocaleTimeString('vi-VN');
+    const timestamp = new Date().toLocaleTimeString(intlLocale(localeRef.current));
     const newEntry: LogEntry = {
       id: `${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       timestamp,
@@ -32,7 +35,7 @@ export function useSessionTelemetry() {
   }, []);
 
   useEffect(() => {
-    addLog('Hệ thống Posture Guard sẵn sàng.', 'info');
+    addLog(getMessages(localeRef.current).logs.ready, 'info');
   }, [addLog]);
 
   // Ticks accumulate here on every processed frame; flush() publishes them to React a few times a second
@@ -66,7 +69,7 @@ export function useSessionTelemetry() {
   const resetStats = useCallback(() => {
     statsRef.current = EMPTY_STATS;
     setStats(EMPTY_STATS);
-    addLog('Đã đặt lại thống kê phiên học.', 'info');
+    addLog(getMessages(localeRef.current).logs.statsReset, 'info');
   }, [addLog]);
 
   const goodPosturePercentage = useMemo(() => {

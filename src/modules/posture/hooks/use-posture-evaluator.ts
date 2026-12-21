@@ -34,7 +34,8 @@ import { DEFAULT_THRESHOLDS } from '../services/posture-science.ts';
 import { DEFAULT_BASELINE } from '../services/baseline-store.ts';
 import { smoothMetrics, smoothScalar } from '../../vision/services/metric-smoother.ts';
 import { defaultAlertSynthesizer } from '../services/alert-synthesizer.ts';
-import { ALERT_PHRASES, pickAlertClip } from '../services/alert-phrases.ts';
+import { getAlertPhrases, pickAlertClip, type AlertClipKey } from '../services/alert-phrases.ts';
+import { DEFAULT_LOCALE, getMessages, type Locale } from '../../i18n/index.ts';
 
 // Praise at most this often so it never becomes noise
 const GOOD_JOB_COOLDOWN_MS = 20000;
@@ -57,10 +58,14 @@ export function usePostureEvaluator(initialOptions?: {
   defaultMode?: PostureMode;
   initialThresholds?: PostureThresholds;
   delaySeconds?: number;
+  locale?: Locale;
   onCalibrated?: (baseline: PostureBaseline, advisory?: CalibrationAdvisory) => void;
   onCalibrationFailed?: (state: CalibrationState) => void;
   onClassroomCalibrated?: (studentCount: number) => void;
 }) {
+  const locale: Locale = initialOptions?.locale ?? DEFAULT_LOCALE;
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
   const [mode, setMode] = useState<PostureMode>(initialOptions?.defaultMode || 'personal');
   const [view, setView] = useState<CameraView>('front');
   const [thresholds, setThresholds] = useState<PostureThresholds>(
@@ -97,8 +102,11 @@ export function usePostureEvaluator(initialOptions?: {
     if (isCalibrationDisplayChanged(prev, next)) setCalibration(next);
   }, []);
 
-  const speak = useCallback((clip: keyof typeof ALERT_PHRASES, options: AudioOptions) => {
-    if (options.speechEnabled) void defaultAlertSynthesizer.playVoice(clip, ALERT_PHRASES[clip].text);
+  const speak = useCallback((clip: AlertClipKey, options: AudioOptions) => {
+    const activeLocale = localeRef.current;
+    if (options.speechEnabled) {
+      void defaultAlertSynthesizer.playVoice(clip, getAlertPhrases(activeLocale)[clip].text, activeLocale);
+    }
   }, []);
 
   const resetMeasurements = useCallback(() => {
@@ -174,6 +182,7 @@ export function usePostureEvaluator(initialOptions?: {
       rawEyeDistanceCm?: number,
       rollDeg?: number
     ): EvaluationResult => {
+      const activeLocale = localeRef.current;
       eyeDistanceRef.current = smoothScalar(eyeDistanceRef.current, rawEyeDistanceCm, dt, 0.6);
       const eyeDistanceCm = eyeDistanceRef.current;
       const calib = calibRef.current;
@@ -194,7 +203,14 @@ export function usePostureEvaluator(initialOptions?: {
           const calibResult: EvaluationResult = {
             ...EMPTY_EVALUATION,
             annotatedPoses: primary
-              ? [{ ...primary, isViolating: false, isWarning: !!state.issue, label: 'Đang hiệu chuẩn...' }]
+              ? [
+                  {
+                    ...primary,
+                    isViolating: false,
+                    isWarning: !!state.issue,
+                    label: getMessages(activeLocale).calibration.inProgressLabel,
+                  },
+                ]
               : [],
           };
           return calibResult;
@@ -215,16 +231,18 @@ export function usePostureEvaluator(initialOptions?: {
           delaySeconds,
           eyeDistanceCm: view === 'front' ? eyeDistanceCm : undefined,
           previous: prevTelemetryRef.current,
+          locale: activeLocale,
         });
         badDurationRef.current = res.violationDuration;
         prevTelemetryRef.current = res.telemetry;
 
         if (res.isConfirmedViolation) {
-          const { clip, text } = pickAlertClip('personal', res.violationKinds);
+          const { clip, text } = pickAlertClip('personal', res.violationKinds, undefined, activeLocale);
           const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
+            locale: activeLocale,
           });
           if (alerted) vibrateOnAlert();
         } else if (wasConfirmedRef.current && !res.hasViolation && res.annotatedPoses.length > 0) {
@@ -245,7 +263,8 @@ export function usePostureEvaluator(initialOptions?: {
           classroomRef.current,
           thresholds,
           delaySeconds,
-          isMirrored
+          isMirrored,
+          activeLocale
         );
         res = classroomRes;
         if (classroomRes.calibratedStudents !== undefined) {
@@ -255,11 +274,12 @@ export function usePostureEvaluator(initialOptions?: {
 
         const firstViolator = res.annotatedPoses.find((p) => p.isViolating);
         if (res.isConfirmedViolation && firstViolator) {
-          const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId);
+          const { clip, text } = pickAlertClip('classroom', res.violationKinds, firstViolator.studentId, activeLocale);
           const alerted = defaultAlertSynthesizer.triggerFeedback(text, {
             playSound: options.soundEnabled,
             speak: options.speechEnabled,
             clip,
+            locale: activeLocale,
           });
           if (alerted) vibrateOnAlert();
         }

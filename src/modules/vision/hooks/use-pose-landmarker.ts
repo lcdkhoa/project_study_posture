@@ -22,7 +22,7 @@ const MODEL_SOURCES = [
 export function usePoseLandmarker() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const landmarkerRef = useRef<any>(null);
 
   const loadModel = useCallback(async () => {
@@ -30,7 +30,7 @@ export function usePoseLandmarker() {
     if (typeof window === 'undefined') return null;
 
     setIsLoading(true);
-    setError(null);
+    setErrorDetail(null);
 
     try {
       const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
@@ -75,8 +75,7 @@ export function usePoseLandmarker() {
       setIsLoading(false);
       return landmarkerInstance;
     } catch (err: any) {
-      const message = `Không thể nạp mô hình MediaPipe: ${err.message || err}`;
-      setError(message);
+      setErrorDetail(String(err?.message || err));
       setIsLoading(false);
       return null;
     }
@@ -124,7 +123,7 @@ export function usePoseLandmarker() {
   return {
     isLoaded,
     isLoading,
-    error,
+    errorDetail,
     loadModel,
     detectInVideo,
     setMaxPoses,

@@ -11,13 +11,22 @@ export interface CameraDevice {
   label: string;
 }
 
+export type CameraErrorKey =
+  | 'insecureContext'
+  | 'cameraUnsupported'
+  | 'cameraDenied'
+  | 'cameraNotFound'
+  | 'cameraBusy'
+  | 'cameraUnknown';
+
 export function useCameraStream(initialMirrored: boolean = true) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isMirrored, setIsMirrored] = useState<boolean>(initialMirrored);
   const [isActive, setIsActive] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<CameraErrorKey | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const [devices, setDevices] = useState<CameraDevice[]>([]);
   const [prefs, setPrefs] = useState<CameraPreferences>({ facing: 'user' });
   const [interrupted, setInterrupted] = useState<boolean>(false);
@@ -44,15 +53,15 @@ export function useCameraStream(initialMirrored: boolean = true) {
   const openStream = useCallback(
     async (nextPrefs: CameraPreferences) => {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-        setError(
-          typeof window !== 'undefined' && !window.isSecureContext
-            ? 'Trình duyệt chặn Camera vì trang không chạy trên localhost hoặc HTTPS.'
-            : 'Trình duyệt không hỗ trợ truy cập Camera (getUserMedia).'
+        setErrorKey(
+          typeof window !== 'undefined' && !window.isSecureContext ? 'insecureContext' : 'cameraUnsupported'
         );
+        setErrorDetail(null);
         return null;
       }
 
-      setError(null);
+      setErrorKey(null);
+      setErrorDetail(null);
       setInterrupted(false);
       setFellBack(false);
       stopTracks();
@@ -106,15 +115,16 @@ export function useCameraStream(initialMirrored: boolean = true) {
         refreshDevices().catch(() => undefined);
         return mediaStream;
       } catch (err: any) {
-        const msg =
+        const key: CameraErrorKey =
           err.name === 'NotAllowedError'
-            ? 'Quyền truy cập Camera bị từ chối. Vui lòng cho phép Camera trong cài đặt trình duyệt.'
+            ? 'cameraDenied'
             : err.name === 'NotFoundError'
-              ? 'Không tìm thấy Camera nào. Hãy cắm webcam rồi thử lại.'
+              ? 'cameraNotFound'
               : err.name === 'NotReadableError'
-                ? 'Camera đang được ứng dụng khác sử dụng (Zoom, Meet...). Hãy tắt ứng dụng đó rồi thử lại.'
-                : `Lỗi kết nối Camera: ${err.message || 'Không rõ nguyên nhân'}`;
-        setError(msg);
+                ? 'cameraBusy'
+                : 'cameraUnknown';
+        setErrorKey(key);
+        setErrorDetail(key === 'cameraUnknown' ? err.message || '' : null);
         setIsActive(false);
         setStream(null);
         return null;
@@ -211,7 +221,8 @@ export function useCameraStream(initialMirrored: boolean = true) {
     isActive,
     isMirrored,
     interrupted,
-    error,
+    errorKey,
+    errorDetail,
     devices,
     prefs,
     resolution,
