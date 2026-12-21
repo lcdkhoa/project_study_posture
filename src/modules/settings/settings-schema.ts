@@ -1,8 +1,10 @@
 import { DEFAULT_THRESHOLDS } from '../posture/services/posture-science.ts';
 import type { PostureThresholds } from '../posture/types/posture.types.ts';
 import type { CameraView } from '../vision/types/vision.types.ts';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '../i18n/types.ts';
 
 export interface SystemSettings {
+  language: Locale;              // Giao diện & giọng nói ('vi' | 'en')
   thresholds: PostureThresholds; // Ngưỡng cảnh báo (nguồn từng ngưỡng: posture-science.ts)
   cameraView: CameraView;        // Camera đặt chính diện hay bên hông
   detectionDelaySeconds: number; // Độ trễ xác nhận vi phạm (3, 5, 7s)
@@ -38,6 +40,7 @@ export interface SavedBaseline {
 }
 
 export const DEFAULT_SETTINGS: SystemSettings = {
+  language: DEFAULT_LOCALE,
   thresholds: { ...DEFAULT_THRESHOLDS },
   cameraView: 'front',
   detectionDelaySeconds: 3,
@@ -120,6 +123,7 @@ export function sanitizeSettingsPatch(input: unknown): SettingsPatch {
     patch.thresholds = thresholds as PostureThresholds;
   }
 
+  if (isLocale(raw.language)) patch.language = raw.language;
   if (raw.cameraView === 'front' || raw.cameraView === 'side') patch.cameraView = raw.cameraView;
   if (raw.cameraFocalRatios && typeof raw.cameraFocalRatios === 'object' && !Array.isArray(raw.cameraFocalRatios)) {
     // Focal length in image widths: about 0.87 for a 60 deg webcam; one entry per camera, few cameras per device

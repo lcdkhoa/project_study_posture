@@ -130,3 +130,14 @@ test('mergeSettings: a cameraFocalRatios patch replaces the whole map', () => {
   const current = { ...DEFAULT_SETTINGS, cameraFocalRatios: { a: 1 } };
   assert.deepEqual(mergeSettings(current, { cameraFocalRatios: { b: 2 } }).cameraFocalRatios, { b: 2 });
 });
+
+test('language setting defaults to vi, accepts en, and rejects invalid values', () => {
+  assert.equal(DEFAULT_SETTINGS.language, 'vi');
+  assert.equal(sanitizeSettingsPatch({ language: 'en' }).language, 'en');
+  assert.equal(sanitizeSettingsPatch({ language: 'vi' }).language, 'vi');
+  assert.ok(!('language' in sanitizeSettingsPatch({ language: 'fr' })));
+  assert.ok(!('language' in sanitizeSettingsPatch({ language: 123 })));
+  assert.equal(parseStoredSettings(JSON.stringify({ language: 'en' })).language, 'en');
+  assert.equal(parseStoredSettings(JSON.stringify({ language: 'jp' })).language, 'vi');
+  assert.equal(parseStoredSettings(null).language, 'vi');
+});
