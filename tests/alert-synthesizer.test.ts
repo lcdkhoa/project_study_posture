@@ -1,9 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AlertSynthesizer } from '../src/modules/posture/services/alert-synthesizer.ts';
+import { alertClipUrl, getAlertPhrases, pickAlertClip } from '../src/modules/posture/services/alert-phrases.ts';
+import type { Locale } from '../src/modules/i18n/types.ts';
 
 function makeFakes(fetchResult: ArrayBuffer | null | Error = null) {
-  const calls = { resume: 0, primeSpeech: 0, fetchClip: 0, spoken: [] as string[], started: 0 };
+  const calls = {
+    resume: 0,
+    primeSpeech: 0,
+    fetchClip: 0,
+    fetchedUrls: [] as string[],
+    spoken: [] as string[],
+    spokenLocales: [] as Locale[],
+    started: 0,
+  };
   const node = () => ({
     connect() {},
     disconnect() {},
@@ -32,13 +42,15 @@ function makeFakes(fetchResult: ArrayBuffer | null | Error = null) {
   };
   const deps = {
     createContext: () => ctx as unknown as AudioContext,
-    fetchClip: async () => {
+    fetchClip: async (url: string) => {
       calls.fetchClip++;
+      calls.fetchedUrls.push(url);
       if (fetchResult instanceof Error) throw fetchResult;
       return fetchResult;
     },
-    speak: (text: string) => {
+    speak: (text: string, _volume: number, locale: Locale) => {
       calls.spoken.push(text);
+      calls.spokenLocales.push(locale);
     },
     primeSpeech: () => {
       calls.primeSpeech++;
@@ -119,4 +131,52 @@ test('preview unlocks audio synchronously inside the tap', () => {
   synth.preview('generic', 'x', { playSound: false, speak: false });
   assert.ok(calls.resume >= 1);
   assert.equal(calls.primeSpeech, 1);
+});
+
+test('alertClipUrl resolves vi to /audio and en to /audio/en', () => {
+  assert.equal(alertClipUrl('close'), '/audio/close.mp3');
+  assert.equal(alertClipUrl('close', 'vi'), '/audio/close.mp3');
+  assert.equal(alertClipUrl('close', 'en'), '/audio/en/close.mp3');
+});
+
+test('calib-start phrase matches the 7 second countdown in both locales', () => {
+  assert.ok(getAlertPhrases('vi')['calib-start'].text.includes('bảy giây'));
+  assert.ok(getAlertPhrases('en')['calib-start'].text.toLowerCase().includes('seven seconds'));
+});
+
+test('switching locale fetches a separate clip buffer and isolates missing clips', async () => {
+  const { calls, deps } = makeFakes();
+  const synth = new AlertSynthesizer(5000, {
+    ...deps,
+    fetchClip: async (url: string) => {
+      calls.fetchClip++;
+      calls.fetchedUrls.push(url);
+      if (url.startsWith('/audio/en/')) return null; // English clip missing
+      return new ArrayBuffer(8);
+    },
+  });
+
+  synth.setLocale('en');
+  await synth.playVoice('close', 'English fallback');
+  assert.deepEqual(calls.fetchedUrls, ['/audio/en/close.mp3']);
+  assert.deepEqual(calls.spoken, ['English fallback']);
+  assert.deepEqual(calls.spokenLocales, ['en']);
+
+  // Switching to Vietnamese must still load and play the Vietnamese clip
+  synth.setLocale('vi');
+  await synth.playVoice('close', 'Vietnamese fallback');
+  assert.deepEqual(calls.fetchedUrls, ['/audio/en/close.mp3', '/audio/close.mp3']);
+  assert.equal(calls.started, 1);
+
+  // Switching back to English remembers only the English URL as missing
+  synth.setLocale('en');
+  await synth.playVoice('close', 'English fallback');
+  assert.equal(calls.fetchClip, 2);
+  assert.deepEqual(calls.spokenLocales, ['en', 'en']);
+});
+
+test('pickAlertClip formats classroom studentId in English', () => {
+  const en = pickAlertClip('classroom', ['slouch'], 'HS #2', 'en');
+  assert.equal(en.clip, 'classroom');
+  assert.ok(en.text.includes('Student #2'));
 });

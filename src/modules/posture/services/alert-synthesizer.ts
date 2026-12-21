@@ -1,9 +1,11 @@
 import { alertClipUrl, type AlertClipKey } from './alert-phrases.ts';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from '../../i18n/index.ts';
 
 export interface FeedbackOptions {
   playSound?: boolean;
   speak?: boolean;
   clip?: AlertClipKey;
+  locale?: Locale;
 }
 
 /** Browser services the synthesizer needs; tests inject fakes. */
@@ -14,7 +16,7 @@ export interface AudioDeps {
    * Rejects on a network failure (offline, not yet cached) so the caller can retry later.
    */
   fetchClip(url: string): Promise<ArrayBuffer | null>;
-  speak(text: string, volume: number): void;
+  speak(text: string, volume: number, locale: Locale): void;
   /** Silent utterance inside a tap so later speech is allowed (iOS). */
   primeSpeech(): void;
 }
@@ -30,14 +32,16 @@ const defaultDeps: AudioDeps = {
     const res = await fetch(url);
     return res.ok ? await res.arrayBuffer() : null;
   },
-  speak(text, volume) {
+  speak(text, volume, locale) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'vi-VN';
-      const viVoice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('vi'));
-      if (viVoice) utter.voice = viVoice;
+      utter.lang = intlLocale(locale);
+      const voice = window.speechSynthesis
+        .getVoices()
+        .find((v) => v.lang.toLowerCase().startsWith(locale));
+      if (voice) utter.voice = voice;
       utter.rate = 1.05;
       utter.volume = volume;
       window.speechSynthesis.speak(utter);
@@ -63,9 +67,10 @@ export class AlertSynthesizer {
   private lastAlertTimestamp: number = -Infinity;
   private minIntervalMs: number = 5000;
   private volume: number = 0.8;
-  // Clips confirmed missing (404 / undecodable) fall back to SpeechSynthesis
-  private missingClips = new Set<AlertClipKey>();
-  private buffers = new Map<AlertClipKey, AudioBuffer>();
+  private locale: Locale = DEFAULT_LOCALE;
+  // Keyed by clip URL so vi and en buffers/missing flags never collide
+  private missingClips = new Set<string>();
+  private buffers = new Map<string, AudioBuffer>();
   private currentSource: AudioBufferSourceNode | null = null;
   private voiceSeq = 0;
   private speechPrimed = false;
@@ -78,6 +83,10 @@ export class AlertSynthesizer {
 
   setVolume(volume: number): void {
     this.volume = Math.min(1, Math.max(0, volume));
+  }
+
+  setLocale(locale: Locale): void {
+    this.locale = locale;
   }
 
   private getContext(): AudioContext | null {
@@ -176,12 +185,12 @@ export class AlertSynthesizer {
   }
 
   /**
-   * Speaks Vietnamese alert text using SpeechSynthesis API.
+   * Speaks alert text using SpeechSynthesis API for the active or requested locale.
    * Quality depends on the voices installed on the device (offline: OS voices only).
    */
-  speakText(message: string): void {
+  speakText(message: string, locale: Locale = this.locale): void {
     if (this.volume <= 0) return;
-    this.deps.speak(message, this.volume);
+    this.deps.speak(message, this.volume, locale);
   }
 
   private stopCurrent(): void {
@@ -198,21 +207,21 @@ export class AlertSynthesizer {
    * 'retry' = network failure (speak the fallback now, try the file again next time).
    */
   private async loadBuffer(
-    clip: AlertClipKey,
+    url: string,
     ctx: AudioContext,
   ): Promise<AudioBuffer | 'missing' | 'retry'> {
-    const cached = this.buffers.get(clip);
+    const cached = this.buffers.get(url);
     if (cached) return cached;
     let bytes: ArrayBuffer | null;
     try {
-      bytes = await this.deps.fetchClip(alertClipUrl(clip));
+      bytes = await this.deps.fetchClip(url);
     } catch {
       return 'retry';
     }
     if (!bytes) return 'missing';
     try {
       const buffer = await ctx.decodeAudioData(bytes);
-      this.buffers.set(clip, buffer);
+      this.buffers.set(url, buffer);
       return buffer;
     } catch {
       return 'missing';
@@ -220,14 +229,19 @@ export class AlertSynthesizer {
   }
 
   /**
-   * Plays the pre-recorded clip public/audio/<clip>.mp3 through Web Audio
+   * Plays the pre-recorded clip for the requested locale through Web Audio
    * (one unlocked context serves every clip), falling back to SpeechSynthesis
    * when the file is missing or undecodable.
    */
-  async playVoice(clip: AlertClipKey | undefined, fallbackText: string): Promise<void> {
+  async playVoice(
+    clip: AlertClipKey | undefined,
+    fallbackText: string,
+    locale: Locale = this.locale
+  ): Promise<void> {
     if (this.volume <= 0) return;
-    if (!clip || this.missingClips.has(clip)) {
-      this.speakText(fallbackText);
+    const url = clip ? alertClipUrl(clip, locale) : undefined;
+    if (!url || this.missingClips.has(url)) {
+      this.speakText(fallbackText, locale);
       return;
     }
 
@@ -236,11 +250,11 @@ export class AlertSynthesizer {
     this.stopCurrent();
 
     const ctx = this.getContext();
-    const loaded = ctx ? await this.loadBuffer(clip, ctx) : 'retry';
+    const loaded = ctx ? await this.loadBuffer(url, ctx) : 'retry';
     if (!ctx || typeof loaded === 'string') {
       // Only a confirmed 404 / undecodable file is remembered; offline errors retry next time
-      if (loaded === 'missing') this.missingClips.add(clip);
-      if (seq === this.voiceSeq) this.speakText(fallbackText);
+      if (loaded === 'missing') this.missingClips.add(url);
+      if (seq === this.voiceSeq) this.speakText(fallbackText, locale);
       return;
     }
     const buffer = loaded;
@@ -283,7 +297,8 @@ export class AlertSynthesizer {
     if (options.speak) {
       // Let the beep finish before the voice starts
       const delay = options.playSound ? 400 : 0;
-      setTimeout(() => void this.playVoice(options.clip, message), delay);
+      const targetLocale = options.locale ?? this.locale;
+      setTimeout(() => void this.playVoice(options.clip, message, targetLocale), delay);
     }
 
     return true;
@@ -292,11 +307,18 @@ export class AlertSynthesizer {
   /**
    * Immediate preview for the settings panel, bypassing the debounce window.
    */
-  preview(clip: AlertClipKey, text: string, options: { playSound: boolean; speak: boolean }): void {
+  preview(
+    clip: AlertClipKey,
+    text: string,
+    options: { playSound: boolean; speak: boolean; locale?: Locale }
+  ): void {
     // The voice starts in a timer, outside the tap: unlock inside the gesture first
     this.unlock();
+    const targetLocale = options.locale ?? this.locale;
     if (options.playSound) this.playBeep();
-    if (options.speak) setTimeout(() => void this.playVoice(clip, text), options.playSound ? 400 : 0);
+    if (options.speak) {
+      setTimeout(() => void this.playVoice(clip, text, targetLocale), options.playSound ? 400 : 0);
+    }
   }
 }
 
