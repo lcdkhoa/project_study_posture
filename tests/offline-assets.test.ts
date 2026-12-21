@@ -34,7 +34,7 @@ test('every Vietnamese voice line the app can say has a recorded MP3', async () 
   assert.deepEqual(missing, []);
 });
 
-test('every English voice line has a recorded MP3 once generated', { todo: 'Add 16 MP3 files under public/audio/en/' }, async () => {
+test('every English voice line the app can say has a recorded MP3', async () => {
   const { ALERT_CLIP_KEYS, alertClipUrl } = await import('../src/modules/posture/services/alert-phrases.ts');
   const missing: string[] = [];
   for (const key of ALERT_CLIP_KEYS) {
