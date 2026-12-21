@@ -7,6 +7,10 @@ export const metadata: Metadata = {
   title: "Posture Guard",
   description:
     "Smart study posture monitoring and alerts (Personal & Classroom) / Hệ thống nhận diện và cảnh báo tư thế ngồi học thông minh",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/icon-192.png",
+  },
 };
 
 // viewport-fit=cover lets the camera fill the notch area; components pad with env(safe-area-inset-*)
