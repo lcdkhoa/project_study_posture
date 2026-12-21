@@ -1,6 +1,7 @@
 'use client';
 
 import type { CameraOption } from '@/modules/vision/services/camera-labels.ts';
+import { useLocale } from '@/modules/i18n/LocaleContext.tsx';
 
 interface CameraPickerProps {
   options: CameraOption[];
@@ -9,9 +10,11 @@ interface CameraPickerProps {
 }
 
 export default function CameraPicker({ options, activeDeviceId, onSelect }: CameraPickerProps) {
+  const { messages } = useLocale();
+
   return (
-    <div className="flex flex-col gap-1.5" role="group" aria-label="Chọn camera">
-      <span className="font-semibold text-slate-300">Chọn camera</span>
+    <div className="flex flex-col gap-1.5" role="group" aria-label={messages.camera.pickerLabel}>
+      <span className="font-semibold text-slate-300">{messages.camera.pickerLabel}</span>
       {options.map((option) => {
         const active = option.deviceId === activeDeviceId;
         return (

@@ -4,10 +4,11 @@ import React from 'react';
 import {
   advisoryMessage,
   calibrationCountdown,
-  FAILURE_MESSAGES,
-  FRAMING_HINTS,
+  getFailureMessage,
+  getFramingHint,
   type CalibrationState,
 } from '@/modules/posture/services/calibration-guide.ts';
+import { useLocale } from '@/modules/i18n/LocaleContext.tsx';
 
 interface CalibrationOverlayProps {
   calibration: CalibrationState;
@@ -35,6 +36,8 @@ export function CalibrationOverlay({
   onClose,
   onSkipCountdown,
 }: CalibrationOverlayProps) {
+  const { locale, messages } = useLocale();
+  const c = messages.calibration;
   const { phase, issue, failure, restarts, view, advisory, levelChecked, levelSkipped } = calibration;
   if (phase === 'idle') return null;
 
@@ -43,36 +46,27 @@ export function CalibrationOverlay({
   let body = '';
 
   if (phase === 'leveling') {
-    title = 'Dựng máy thẳng';
-    body = rollDeg !== undefined ? `Máy đang nghiêng ${Math.abs(rollDeg).toFixed(0)}°` : 'Đang chờ cảm biến…';
+    title = c.levelingTitle;
+    body = rollDeg !== undefined ? c.levelingRoll(Math.abs(rollDeg).toFixed(0)) : c.levelingWaiting;
     tone = 'bg-amber-950/90 border-amber-500/60 text-amber-100';
   } else if (phase === 'countdown') {
-    title = 'Về chỗ ngồi';
-    body =
-      restarts > 0
-        ? 'Ngồi thẳng lưng lên, máy sẽ ghi lại.'
-        : 'Ngồi thẳng lưng, nhìn vào vở. Máy bắt đầu khi đếm xong.';
+    title = c.countdownTitle;
+    body = restarts > 0 ? c.countdownRestartBody : c.countdownBody;
   } else if (phase === 'positioning') {
-    title = 'Bước 1/2 · Vào vị trí';
-    body = issue
-      ? FRAMING_HINTS[view][issue]
-      : view === 'side'
-        ? 'Tốt! Ngồi thẳng lưng, vai thả lỏng, mắt nhìn vào vở như lúc học bài...'
-        : 'Tốt! Ngồi thẳng lưng, vai thả lỏng ngang nhau, mắt nhìn vào vở...';
+    title = c.positioningTitle;
+    body = issue ? getFramingHint(view, issue, locale) : view === 'side' ? c.positioningSideOk : c.positioningFrontOk;
     if (issue) tone = 'bg-amber-950/90 border-amber-500/60 text-amber-100';
   } else if (phase === 'sampling') {
-    title = 'Bước 2/2 · Giữ yên';
-    body = restarts > 0 ? 'Máy đang ghi lại. Giữ yên tư thế ngồi thẳng nhé.' : 'Giữ yên tư thế ngồi thẳng, máy đang ghi nhớ.';
+    title = c.samplingTitle;
+    body = restarts > 0 ? c.samplingRestartBody : c.samplingBody;
   } else if (phase === 'done') {
     tone = 'bg-emerald-950/90 border-emerald-500/60 text-emerald-100';
-    title = 'Đã ghi nhớ tư thế chuẩn';
-    body = advisory
-      ? advisoryMessage(advisory, levelChecked)
-      : 'Lần sau mở app không cần hiệu chuẩn lại, trừ khi em đổi chỗ ngồi hoặc dời máy.';
+    title = c.doneTitle;
+    body = advisory ? advisoryMessage(advisory, levelChecked, locale) : c.doneBody;
   } else if (phase === 'failed') {
     tone = 'bg-rose-950/90 border-rose-500/60 text-rose-100';
-    title = 'Hiệu chuẩn chưa được';
-    body = failure ? FAILURE_MESSAGES[failure] : 'Hãy thử lại.';
+    title = c.failedTitle;
+    body = failure ? getFailureMessage(failure, locale) : c.failedFallback;
   }
 
   return (
@@ -82,23 +76,21 @@ export function CalibrationOverlay({
           <div className="font-bold text-lg uppercase tracking-wider">{title}</div>
           <div className="text-base opacity-95 mt-0.5">{body}</div>
           {levelSkipped && (phase === 'countdown' || phase === 'positioning' || phase === 'sampling') && (
-            <div className="text-base mt-1 text-amber-200">
-              Đã bỏ qua bước kiểm tra máy thẳng vì máy vẫn nghiêng. Kết quả hiệu chuẩn có thể kém chính xác.
-            </div>
+            <div className="text-base mt-1 text-amber-200">{c.levelSkippedWarning}</div>
           )}
           {isGuidanceMuted && phase !== 'done' && (
-            <div className="text-base font-semibold mt-1 text-amber-200">Bật giọng nói và âm lượng để nghe hướng dẫn</div>
+            <div className="text-base font-semibold mt-1 text-amber-200">{c.mutedWarning}</div>
           )}
         </div>
         <div className="flex gap-2 shrink-0">
           {phase === 'countdown' && (
             <button type="button" onClick={onSkipCountdown} className={`${buttonClass} bg-white/20 hover:bg-white/30`}>
-              Bỏ qua đếm ngược
+              {c.skipCountdown}
             </button>
           )}
           {phase === 'failed' && (
             <button type="button" onClick={onRetry} className={`${buttonClass} bg-white/15 hover:bg-white/25`}>
-              Thử lại
+              {messages.common.retry}
             </button>
           )}
           {phase !== 'done' && (
@@ -106,9 +98,9 @@ export function CalibrationOverlay({
               type="button"
               onClick={onClose}
               className={`${buttonClass} font-normal bg-white/10 hover:bg-white/20`}
-              title="Dừng hiệu chuẩn, giữ tư thế chuẩn cũ"
+              title={c.closeTitle}
             >
-              {phase === 'failed' ? 'Đóng' : 'Hủy'}
+              {phase === 'failed' ? messages.common.close : messages.common.cancel}
             </button>
           )}
         </div>

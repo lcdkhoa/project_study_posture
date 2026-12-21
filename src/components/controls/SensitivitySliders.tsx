@@ -2,7 +2,12 @@
 
 import React from 'react';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
-import { DEFAULT_THRESHOLDS, THRESHOLD_SOURCES } from '@/modules/posture/services/posture-science.ts';
+import {
+  DEFAULT_THRESHOLDS,
+  getThresholdSourceNote,
+  THRESHOLD_SOURCES,
+} from '@/modules/posture/services/posture-science.ts';
+import { useLocale } from '@/modules/i18n/LocaleContext.tsx';
 
 interface SensitivitySlidersProps {
   thresholds: PostureThresholds;
@@ -18,41 +23,87 @@ interface SliderSpec {
   hint: string;
 }
 
-const SLIDERS: { group: string; items: SliderSpec[] }[] = [
-  {
-    group: 'Camera bên hông (đo theo độ)',
-    items: [
-      { key: 'maxNeckFlexionDeg', label: 'Cúi cổ tối đa', unit: '°', min: 10, max: 40, hint: 'Số nhỏ = nhắc sớm khi bắt đầu cúi.' },
-      { key: 'maxTrunkFlexionDeg', label: 'Gập thân tối đa', unit: '°', min: 10, max: 40, hint: 'Số nhỏ = nhắc sớm khi đổ người về trước.' },
-    ],
-  },
-  {
-    group: 'Camera chính diện',
-    items: [
-      { key: 'maxShoulderAngle', label: 'Lệch vai tối đa', unit: '°', min: 3, max: 18, hint: 'Số nhỏ = nhắc khi vai hơi nghiêng.' },
-      { key: 'maxHeadTiltDeg', label: 'Nghiêng đầu tối đa', unit: '°', min: 5, max: 25, hint: 'Số nhỏ = nhắc khi đầu hơi nghiêng.' },
-      { key: 'minHeadHeightPct', label: 'Độ cao đầu tối thiểu', unit: '%', min: 60, max: 95, hint: 'Số lớn = nhắc ngay khi hơi cúi đầu.' },
-      { key: 'maxProximityRatio', label: 'Mức cúi sát vở (so với lúc hiệu chuẩn)', unit: '%', min: 110, max: 160, hint: 'Số nhỏ = nhắc sớm khi mặt lại gần vở.' },
-    ],
-  },
-];
-
 export function SensitivitySliders({ thresholds, onThresholdsChange }: SensitivitySlidersProps) {
+  const { locale, messages } = useLocale();
+  const sl = messages.sliders;
+
+  const sliders: { group: string; items: SliderSpec[] }[] = [
+    {
+      group: sl.sideGroup,
+      items: [
+        {
+          key: 'maxNeckFlexionDeg',
+          label: sl.maxNeckFlexionDegLabel,
+          unit: '°',
+          min: 10,
+          max: 40,
+          hint: sl.maxNeckFlexionDegHint,
+        },
+        {
+          key: 'maxTrunkFlexionDeg',
+          label: sl.maxTrunkFlexionDegLabel,
+          unit: '°',
+          min: 10,
+          max: 40,
+          hint: sl.maxTrunkFlexionDegHint,
+        },
+      ],
+    },
+    {
+      group: sl.frontGroup,
+      items: [
+        {
+          key: 'maxShoulderAngle',
+          label: sl.maxShoulderAngleLabel,
+          unit: '°',
+          min: 3,
+          max: 18,
+          hint: sl.maxShoulderAngleHint,
+        },
+        {
+          key: 'maxHeadTiltDeg',
+          label: sl.maxHeadTiltDegLabel,
+          unit: '°',
+          min: 5,
+          max: 25,
+          hint: sl.maxHeadTiltDegHint,
+        },
+        {
+          key: 'minHeadHeightPct',
+          label: sl.minHeadHeightPctLabel,
+          unit: '%',
+          min: 60,
+          max: 95,
+          hint: sl.minHeadHeightPctHint,
+        },
+        {
+          key: 'maxProximityRatio',
+          label: sl.maxProximityRatioLabel,
+          unit: '%',
+          min: 110,
+          max: 160,
+          hint: sl.maxProximityRatioHint,
+        },
+      ],
+    },
+  ];
+
   return (
     <div className="space-y-4 text-sm text-slate-400">
-      <div className="font-semibold text-slate-200">Tinh chỉnh ngưỡng cảnh báo</div>
+      <div className="font-semibold text-slate-200">{sl.heading}</div>
       <p className="text-xs text-slate-500">
-        <span className="text-emerald-300">Có nguồn</span> = lấy từ chuẩn đã công bố (RULA).{' '}
-        <span className="text-amber-300">Ngưỡng kỹ thuật</span> = nhóm tự chọn, cần kiểm chứng bằng thí nghiệm. Rê
-        chuột lên nhãn để xem nguồn.
+        <span className="text-emerald-300">{sl.legendBacked}</span>
+        {sl.legendSuffix}
+        <span className="text-amber-300">{sl.legendEngineering}</span>
+        {locale === 'en' ? ' = group-chosen, needs testing. Hover a label for source.' : ' = nhóm tự chọn, cần kiểm chứng bằng thí nghiệm. Rê chuột lên nhãn để xem nguồn.'}
       </p>
-      {SLIDERS.map(({ group, items }) => (
+      {sliders.map(({ group, items }) => (
         <div key={group} className="space-y-3">
           <div className="font-semibold text-slate-300">{group}</div>
           {items.map((s) => {
             const source = THRESHOLD_SOURCES[s.key];
             return (
-              <div key={s.key} title={source.note}>
+              <div key={s.key} title={getThresholdSourceNote(s.key, locale)}>
                 <div className="flex justify-between items-center mb-1 gap-2">
                   <span className="flex items-center gap-1.5">
                     {s.label}
@@ -63,7 +114,7 @@ export function SensitivitySliders({ thresholds, onThresholdsChange }: Sensitivi
                   <span className="text-white font-mono">
                     {thresholds[s.key]}
                     {s.unit}
-                    <span className="text-slate-500"> (gốc {DEFAULT_THRESHOLDS[s.key]})</span>
+                    <span className="text-slate-500">{sl.baseValue(DEFAULT_THRESHOLDS[s.key])}</span>
                   </span>
                 </div>
                 <input
@@ -85,7 +136,7 @@ export function SensitivitySliders({ thresholds, onThresholdsChange }: Sensitivi
         onClick={() => onThresholdsChange({ ...DEFAULT_THRESHOLDS })}
         className="min-h-[44px] px-4 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700"
       >
-        Khôi phục ngưỡng gốc
+        {sl.resetButton}
       </button>
     </div>
   );

@@ -9,7 +9,9 @@ import type { LogEntry } from '@/modules/analytics/types/analytics.types.ts';
 import CameraPicker from '@/components/controls/CameraPicker.tsx';
 import { AudioSettingsPanel } from '@/components/controls/AudioSettingsPanel.tsx';
 import { SensitivitySliders } from '@/components/controls/SensitivitySliders.tsx';
+import { LanguageToggle } from '@/components/controls/LanguageToggle.tsx';
 import { RulerCalibration } from '@/components/personal/PersonalTelemetryPanel.tsx';
+import { useLocale } from '@/modules/i18n/LocaleContext.tsx';
 
 interface SettingsSheetProps {
   open: boolean;
@@ -68,6 +70,7 @@ function choiceClass(selected: boolean): string {
 }
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const { messages } = useLocale();
   return (
     <button
       type="button"
@@ -77,7 +80,9 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       className="flex min-h-[48px] w-full items-center justify-between rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
     >
       <span>{label}</span>
-      <span className={`font-bold ${checked ? 'text-indigo-300' : 'text-slate-500'}`}>{checked ? 'BẬT' : 'TẮT'}</span>
+      <span className={`font-bold ${checked ? 'text-indigo-300' : 'text-slate-500'}`}>
+        {checked ? messages.common.on : messages.common.off}
+      </span>
     </button>
   );
 }
@@ -87,6 +92,8 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
  * bottom on phones, sits on the right on laptops; closes on Escape or a tap outside.
  */
 export function SettingsSheet(props: SettingsSheetProps) {
+  const { locale, messages } = useLocale();
+  const s = messages.settings;
   const { open, onClose, mode, view, isCalibrating } = props;
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
@@ -111,12 +118,12 @@ export function SettingsSheet(props: SettingsSheetProps) {
       <div className="flex max-h-[85dvh] flex-col rounded-t-3xl border-t border-slate-700 bg-slate-900 lg:h-full lg:max-h-none lg:rounded-none lg:rounded-l-3xl lg:border-l lg:border-t-0">
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-5 py-3">
           <h2 id="settings-title" className="text-lg font-bold">
-            Cài đặt
+            {s.title}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng cài đặt"
+            aria-label={s.closeAria}
             className="h-11 w-11 rounded-full bg-slate-800 text-lg text-slate-200 hover:bg-slate-700"
           >
             ✕
@@ -126,12 +133,16 @@ export function SettingsSheet(props: SettingsSheetProps) {
         {/* Rendered only while open: the readings and the log change several times a second */}
         {open && (
           <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-            <Section title="Chế độ">
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Chế độ">
+            <Section title={s.languageSection}>
+              <LanguageToggle variant="row" />
+            </Section>
+
+            <Section title={s.modeSection}>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={s.modeSection}>
                 {(
                   [
-                    ['personal', 'Cá nhân', '1 học sinh, có hiệu chuẩn riêng'],
-                    ['classroom', 'Lớp học', 'Tối đa 6 học sinh cùng lúc'],
+                    ['personal', s.personalLabel, s.personalCaption],
+                    ['classroom', s.classroomLabel, s.classroomCaption],
                   ] as const
                 ).map(([value, label, caption]) => (
                   <button
@@ -152,12 +163,12 @@ export function SettingsSheet(props: SettingsSheetProps) {
             </Section>
 
             {mode === 'personal' && (
-              <Section title="Vị trí camera">
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Vị trí camera">
+              <Section title={s.viewSection}>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={s.viewSection}>
                   {(
                     [
-                      ['front', 'Chính diện', 'Cúi sát vở, lệch vai, nghiêng đầu'],
-                      ['side', 'Bên hông', 'Góc cúi cổ và gập người theo độ'],
+                      ['front', s.frontLabel, s.frontCaption],
+                      ['side', s.sideLabel, s.sideCaption],
                     ] as const
                   ).map(([value, label, caption]) => (
                     <button
@@ -177,10 +188,10 @@ export function SettingsSheet(props: SettingsSheetProps) {
               </Section>
             )}
 
-            <Section title="Camera">
+            <Section title={s.cameraSection}>
               <div className="space-y-2 text-sm">
                 {!props.isCameraRunning ? (
-                  <p className="text-slate-400">Bật camera để thấy danh sách camera.</p>
+                  <p className="text-slate-400">{s.cameraOffHint}</p>
                 ) : (
                   props.cameraOptions.length > 1 && (
                     <CameraPicker options={props.cameraOptions} activeDeviceId={props.activeDeviceId} onSelect={props.onSelectDevice} />
@@ -192,18 +203,18 @@ export function SettingsSheet(props: SettingsSheetProps) {
                   className="flex min-h-[48px] w-full items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-sm text-slate-100 hover:bg-slate-700"
                 >
                   {props.isCameraRunning
-                    ? `Đổi sang ${props.cameraFacing === 'user' ? 'camera sau' : 'camera trước'}`
-                    : `Khi bật: ${props.cameraFacing === 'user' ? 'camera trước' : 'camera sau'} (chạm để đổi)`}
+                    ? s.switchFacingLive(props.cameraFacing === 'user')
+                    : s.switchFacingSaved(props.cameraFacing === 'user')}
                 </button>
-                <Toggle label="Lật gương" checked={props.isMirrored} onChange={props.onToggleMirror} />
+                <Toggle label={s.mirrorLabel} checked={props.isMirrored} onChange={props.onToggleMirror} />
               </div>
             </Section>
 
-            <Section title="Cảnh báo">
+            <Section title={s.alertsSection}>
               <div className="space-y-3">
                 <div>
-                  <div className="mb-1 text-sm text-slate-300">Sai tư thế liên tục bao lâu mới cảnh báo</div>
-                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Độ trễ cảnh báo">
+                  <div className="mb-1 text-sm text-slate-300">{s.delayPrompt}</div>
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={s.delayAria}>
                     {DELAY_CHOICES.map((delay) => (
                       <button
                         key={delay}
@@ -213,13 +224,13 @@ export function SettingsSheet(props: SettingsSheetProps) {
                         onClick={() => props.onDelayChange(delay)}
                         className={`${choiceClass(props.delaySeconds === delay)} text-center font-semibold`}
                       >
-                        {delay} giây
+                        {s.secondsOption(delay)}
                       </button>
                     ))}
                   </div>
                 </div>
-                <Toggle label="Beep" checked={props.soundEnabled} onChange={props.onToggleSound} />
-                <Toggle label="Giọng nói" checked={props.speechEnabled} onChange={props.onToggleSpeech} />
+                <Toggle label={s.beepLabel} checked={props.soundEnabled} onChange={props.onToggleSound} />
+                <Toggle label={s.speechLabel} checked={props.speechEnabled} onChange={props.onToggleSpeech} />
                 <AudioSettingsPanel
                   volume={props.volume}
                   soundEnabled={props.soundEnabled}
@@ -231,7 +242,7 @@ export function SettingsSheet(props: SettingsSheetProps) {
 
             <details className="group rounded-2xl border border-slate-800 bg-slate-950/40">
               <summary className="flex min-h-[48px] cursor-pointer select-none items-center justify-between px-4 text-sm font-semibold text-slate-200">
-                Nâng cao
+                {s.advancedSummary}
                 <span className="text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true">
                   ▼
                 </span>
@@ -251,14 +262,14 @@ export function SettingsSheet(props: SettingsSheetProps) {
 
                 <div className="space-y-2 text-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-200">Nhật ký sự kiện</span>
+                    <span className="font-semibold text-slate-200">{s.eventLogTitle}</span>
                     <button
                       type="button"
                       onClick={props.onResetStats}
-                      title="Xóa đồng hồ và số lần cảnh báo, bắt đầu đếm lại từ đầu"
+                      title={s.resetStatsTitle}
                       className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-800 px-3 text-slate-200 hover:bg-slate-700"
                     >
-                      ↺ Đặt lại thống kê
+                      {s.resetStats}
                     </button>
                   </div>
                   <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
@@ -291,25 +302,30 @@ export function SettingsSheet(props: SettingsSheetProps) {
 
 /** How classroom mode works, for the science-fair presentation. */
 function ClassroomExplainer() {
+  const { locale, messages } = useLocale();
+  const s = messages.settings;
   return (
     <div className="space-y-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/30 p-3 text-sm text-indigo-200">
-      <div className="font-semibold text-indigo-300">Nguyên lý hoạt động ở Chế độ Lớp học</div>
+      <div className="font-semibold text-indigo-300">{s.explainerTitle}</div>
       <p>
-        • Hệ thống dùng mô hình <strong>MediaPipe Pose Landmarker</strong> quét đồng thời tới{' '}
-        <strong>6 học sinh</strong> trong khung hình camera.
+        {s.explainerP1Pre}
+        <strong>MediaPipe Pose Landmarker</strong>
+        {s.explainerP1Mid}
+        <strong>{locale === 'en' ? '6 students' : '6 học sinh'}</strong>
+        {s.explainerP1Post}
       </p>
       <p>
-        • Khi bấm <strong>Ghi mốc cả lớp</strong>, máy ghi nhớ tư thế ngồi thẳng của <em>từng em</em>: độ cao mũi so với
-        vai (chia cho bề rộng vai để không phụ thuộc em ngồi gần hay xa camera) và độ nghiêng của vai, của đầu. Sau đó mỗi
-        em chỉ được so với chính mình, vì vóc người và góc nhìn của camera tới mỗi chỗ ngồi đều khác nhau.
+        {s.explainerP2Pre}
+        <strong>{s.explainerP2Bold}</strong>
+        {s.explainerP2Mid}
+        <em>{s.explainerP2Em}</em>
+        {s.explainerP2Post}
       </p>
+      <p>{s.explainerP3}</p>
       <p>
-        • Camera chính diện không đo được góc cúi theo độ, nên chỉ số cúi đầu là chỉ số tương đối. Ứng dụng không đo được
-        độ cong (gù, vẹo) của cột sống.
-      </p>
-      <p>
-        • Trên màn hình giáo viên, học sinh nào cúi gục hoặc lệch vai sẽ bị đóng khung đỏ kèm mã số{' '}
-        <strong>(HS #1, HS #2...)</strong> để giáo viên nhắc nhở đích danh.
+        {s.explainerP4Pre}
+        <strong>{s.explainerP4Bold}</strong>
+        {s.explainerP4Post}
       </p>
     </div>
   );

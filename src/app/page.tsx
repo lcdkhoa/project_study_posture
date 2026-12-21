@@ -30,9 +30,11 @@ import { elapsedForFrame } from '@/lib/frame-time.ts';
 import { createRateGate, DETECTION_INTERVAL_MS, UI_INTERVAL_MS } from '@/lib/rate-gate.ts';
 import { useAppSettings } from '@/modules/settings/use-app-settings.ts';
 import { CanvasRenderer } from '@/modules/vision/services/canvas-renderer.ts';
-import { VIOLATION_LABELS } from '@/modules/posture/services/alert-phrases.ts';
+import { getViolationLabel } from '@/modules/posture/services/alert-phrases.ts';
 import { defaultAlertSynthesizer } from '@/modules/posture/services/alert-synthesizer.ts';
-import { FAILURE_MESSAGES, advisoryMessage } from '@/modules/posture/services/calibration-guide.ts';
+import { advisoryMessage, getFailureMessage } from '@/modules/posture/services/calibration-guide.ts';
+import { formatStudentId, getMessages, type Locale } from '@/modules/i18n/index.ts';
+import { LocaleProvider } from '@/modules/i18n/LocaleContext.tsx';
 import type { PostureThresholds } from '@/modules/posture/types/posture.types.ts';
 import type { CameraView } from '@/modules/vision/types/vision.types.ts';
 import type { EvaluationResult } from '@/modules/posture/types/posture.types.ts';
@@ -48,17 +50,30 @@ export default function LiveMonitoringPage() {
   const latestResultRef = useRef<EvaluationResult>(EMPTY_EVALUATION);
   const [lastResult, setLastResult] = useState<EvaluationResult>(EMPTY_EVALUATION);
 
-  // Persisted settings (thresholds, audio, camera choice, layout)
+  // Persisted settings (language, thresholds, audio, camera choice, layout)
   const { settings, isLoaded: settingsLoaded, updateSettings } = useAppSettings();
+  const locale: Locale = settings.language;
+  const messages = useMemo(() => getMessages(locale), [locale]);
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
   const soundEnabled = settings.soundAlertEnabled;
   const speechEnabled = settings.speechAlertEnabled;
+
+  const handleLocaleChange = useCallback(
+    (next: Locale) => {
+      updateSettings({ language: next });
+      defaultAlertSynthesizer.setLocale(next);
+    },
+    [updateSettings]
+  );
 
   // Camera & Vision Hooks
   const {
     videoRef,
     isActive: isCameraActive,
     isMirrored,
-    error: rawCameraError,
+    errorKey: cameraErrorKey,
+    errorDetail: cameraErrorDetail,
     interrupted: cameraInterrupted,
     devices: cameraDevices,
     prefs: cameraPrefs,
@@ -72,15 +87,18 @@ export default function LiveMonitoringPage() {
     setIsMirrored,
   } = useCameraStream(true);
 
-  const cameraOptions = useMemo(() => listCameraOptions(cameraDevices), [cameraDevices]);
+  const cameraOptions = useMemo(() => listCameraOptions(cameraDevices, locale), [cameraDevices, locale]);
 
   // Ruler-calibrated focal length of the camera in use (each camera has its own)
   const cameraFocalRatio = activeDeviceId ? settings.cameraFocalRatios[activeDeviceId] : undefined;
 
   // An interrupted camera (call, other app) shows the start screen again
-  const cameraError = cameraInterrupted
-    ? 'Camera đã dừng (có cuộc gọi hoặc app khác dùng camera). Bấm "Bật camera" để mở lại.'
-    : rawCameraError;
+  const rawCameraError = cameraErrorKey
+    ? cameraErrorKey === 'cameraUnknown'
+      ? messages.errors.cameraUnknown(cameraErrorDetail ?? '')
+      : messages.errors[cameraErrorKey]
+    : null;
+  const cameraError = cameraInterrupted ? messages.errors.cameraInterrupted : rawCameraError;
   const isCameraRunning = isCameraActive && !cameraInterrupted;
   const [isPaused, setIsPaused] = useState(false);
   // Read after an await (the tilt-sensor wait), when the state captured by the tap may be stale
@@ -110,11 +128,12 @@ export default function LiveMonitoringPage() {
   const {
     isLoaded: isAiLoaded,
     isLoading: isLoadingAi,
-    error: aiError,
+    errorDetail: aiErrorDetail,
     loadModel,
     detectInVideo,
     setMaxPoses,
   } = usePoseLandmarker();
+  const aiError = aiErrorDetail ? messages.errors.poseLoadFailed(aiErrorDetail) : null;
 
   // Optional second model: iris size gives the face-to-phone distance (the close-to-notebook
   // check compares it with the calibration; the cm value is shown for reference only)
@@ -130,7 +149,7 @@ export default function LiveMonitoringPage() {
     updateTick,
     flush: flushStats,
     resetStats,
-  } = useSessionTelemetry();
+  } = useSessionTelemetry(locale);
 
   // Posture Evaluator Hook
   const {
@@ -154,9 +173,12 @@ export default function LiveMonitoringPage() {
     evaluateFrame,
     resetEvaluator: resetEvaluatorState,
   } = usePostureEvaluator({
+    locale,
     onCalibrated: (b, advisory) => {
-      addLog('Đã hiệu chuẩn xong và lưu tư thế chuẩn của em.', 'success');
-      if (advisory) addLog(advisoryMessage(advisory, b.levelChecked ?? false), 'info');
+      const activeLocale = localeRef.current;
+      const m = getMessages(activeLocale);
+      addLog(m.logs.calibratedDone, 'success');
+      if (advisory) addLog(advisoryMessage(advisory, b.levelChecked ?? false, activeLocale), 'info');
       updateSettings({
         personalBaselines: {
           [b.view]: {
@@ -176,13 +198,15 @@ export default function LiveMonitoringPage() {
       });
     },
     onCalibrationFailed: (state) => {
-      if (state.failure) addLog(`Hiệu chuẩn chưa được: ${FAILURE_MESSAGES[state.failure]}`, 'alert');
+      const activeLocale = localeRef.current;
+      if (state.failure) {
+        addLog(getMessages(activeLocale).logs.calibrationFailed(getFailureMessage(state.failure, activeLocale)), 'alert');
+      }
     },
     onClassroomCalibrated: (count) => {
+      const m = getMessages(localeRef.current);
       addLog(
-        count > 0
-          ? `Đã ghi mốc tư thế cho ${count} học sinh.`
-          : 'Chưa ghi được mốc: không thấy học sinh nào ngồi yên đủ 3 giây.',
+        count > 0 ? m.logs.classroomCalibrated(count) : m.logs.classroomCalibrateEmpty,
         count > 0 ? 'success' : 'alert'
       );
     },
@@ -227,7 +251,7 @@ export default function LiveMonitoringPage() {
 
   useEffect(() => {
     if (!cameraFellBack) return;
-    const message = 'Không tìm thấy camera đã chọn lần trước, đang dùng camera mặc định.';
+    const message = getMessages(localeRef.current).logs.cameraFellBack;
     addLog(message, 'info');
     showNotice(message);
   }, [cameraFellBack, addLog, showNotice]);
@@ -244,7 +268,7 @@ export default function LiveMonitoringPage() {
     cameraKeyRef.current = key;
     const saved = settings.personalBaselines[view];
     if (saved?.cameraDeviceId && activeDeviceId && saved.cameraDeviceId !== activeDeviceId) {
-      const message = 'Đã đổi camera, hãy hiệu chuẩn lại tư thế.';
+      const message = getMessages(localeRef.current).logs.cameraChanged;
       addLog(message, 'info');
       showNotice(message);
     }
@@ -253,6 +277,10 @@ export default function LiveMonitoringPage() {
   useEffect(() => {
     defaultAlertSynthesizer.setVolume(settings.alertVolume);
   }, [settings.alertVolume]);
+
+  useEffect(() => {
+    defaultAlertSynthesizer.setLocale(locale);
+  }, [locale]);
 
   const handleThresholdsChange = useCallback(
     (next: PostureThresholds) => {
@@ -275,12 +303,8 @@ export default function LiveMonitoringPage() {
       if (next === view) return;
       setView(next);
       updateSettings({ cameraView: next });
-      addLog(
-        next === 'side'
-          ? 'Camera bên hông: đặt camera ngang hông, cách 1–2 m, thấy rõ tai, vai và hông. Hãy hiệu chuẩn lại.'
-          : 'Camera chính diện: ngồi giữa khung hình, thấy rõ đầu và hai vai. Hãy hiệu chuẩn lại nếu cần.',
-        'info'
-      );
+      const logsText = getMessages(localeRef.current).logs;
+      addLog(next === 'side' ? logsText.viewSideHint : logsText.viewFrontHint, 'info');
     },
     [view, setView, updateSettings, addLog]
   );
@@ -300,7 +324,7 @@ export default function LiveMonitoringPage() {
         cameraFocalRatios: { ...settings.cameraFocalRatios, [activeDeviceId]: newRatio },
         ...(saved && fitsCamera ? { personalBaselines: { front: rescaleEyeDistance(saved, oldRatio, newRatio) } } : {}),
       });
-      addLog(`Đã hiệu chỉnh khoảng cách camera theo thước: ${knownDistanceCm} cm.`, 'success');
+      addLog(getMessages(localeRef.current).logs.rulerCalibrated(knownDistanceCm), 'success');
       return true;
     },
     [updateSettings, addLog, videoRef, settings.cameraFocalRatios, settings.personalBaselines.front, activeDeviceId]
@@ -313,16 +337,17 @@ export default function LiveMonitoringPage() {
 
   const handleSwitchFacing = useCallback(async () => {
     const facing = await switchFacing();
+    const logsText = getMessages(localeRef.current).logs;
     if (facing) {
       // Mirror is set by the facing effect; focal ratios are kept per camera
       updateSettings({ cameraFacing: facing, cameraDeviceId: '' });
-      addLog(facing === 'user' ? 'Đã chuyển sang camera trước.' : 'Đã chuyển sang camera sau.', 'info');
+      addLog(facing === 'user' ? logsText.switchedFront : logsText.switchedBack, 'info');
     } else {
-      addLog('Không chuyển được camera. Máy có thể chỉ có một camera.', 'alert');
+      addLog(logsText.switchFailed, 'alert');
     }
   }, [switchFacing, updateSettings, addLog]);
 
-  // Camera off (start screen): only the saved choice changes; the next "Bật camera" opens that camera
+  // Camera off (start screen): only the saved choice changes; the next "Start camera" opens that camera
   const handleChooseFacing = useCallback(() => {
     const facing = settings.cameraFacing === 'user' ? 'environment' : 'user';
     updateSettings({ cameraFacing: facing, cameraDeviceId: '' });
@@ -333,8 +358,9 @@ export default function LiveMonitoringPage() {
       const res = await selectDevice(deviceId);
       if (res) {
         updateSettings({ cameraDeviceId: deviceId });
-        const label = cameraOptions.find((o) => o.deviceId === deviceId)?.name ?? 'camera mặc định';
-        addLog(`Đang dùng ${label}.`, 'info');
+        const m = getMessages(localeRef.current);
+        const label = cameraOptions.find((o) => o.deviceId === deviceId)?.name ?? m.common.defaultCamera;
+        addLog(m.logs.usingCamera(label), 'info');
       }
     },
     [selectDevice, updateSettings, cameraOptions, addLog]
@@ -345,12 +371,8 @@ export default function LiveMonitoringPage() {
     (newMode: 'personal' | 'classroom') => {
       setMode(newMode);
       resetEvaluator();
-      addLog(
-        newMode === 'personal'
-          ? 'Đã chuyển sang Chế độ Cá nhân (1 Học sinh).'
-          : 'Đã chuyển sang Chế độ Lớp học (Quét nhiều học sinh cùng lúc).',
-        'info'
-      );
+      const logsText = getMessages(localeRef.current).logs;
+      addLog(newMode === 'personal' ? logsText.modePersonal : logsText.modeClassroom, 'info');
     },
     [setMode, resetEvaluator, addLog]
   );
@@ -397,28 +419,29 @@ export default function LiveMonitoringPage() {
     // Must stay before any await: browsers only honor audio started inside the tap
     defaultAlertSynthesizer.unlock();
     setIsPaused(false);
-    addLog('Đang nạp mô hình MediaPipe PoseLandmarker...', 'info');
+    const logsText = getMessages(localeRef.current).logs;
+    addLog(logsText.loadingPoseModel, 'info');
     const model = await loadModel();
     if (!model) {
-      addLog('Không thể tải mô hình nhận diện tư thế.', 'alert');
+      addLog(logsText.loadPoseFailed, 'alert');
       return;
     }
 
-    addLog('Mô hình đã sẵn sàng. Đang mở Camera...', 'success');
+    addLog(logsText.modelReady, 'success');
     // The iris model is optional; load it in the background
     loadIrisModel().then((m) => {
-      if (!m) addLog('Không nạp được mô hình đo mống mắt; khoảng cách sẽ ước theo cỡ vai.', 'info');
+      if (!m) addLog(getMessages(localeRef.current).logs.irisUnavailable, 'info');
     });
     const mediaStream = await startCamera({
       facing: settings.cameraFacing,
       deviceId: settings.cameraDeviceId || undefined,
     });
     if (!mediaStream) {
-      addLog('Không thể mở Camera. Vui lòng cấp quyền!', 'alert');
+      addLog(logsText.cameraOpenFailed, 'alert');
       return;
     }
 
-    addLog('Hệ thống giám sát tư thế đang chạy.', 'success');
+    addLog(logsText.systemRunning, 'success');
   };
 
   // Main animation frame loop
@@ -484,17 +507,24 @@ export default function LiveMonitoringPage() {
           latestResultRef.current = evalRes;
 
           // 4. Draw the skeleton over the live video
+          const activeLocale = localeRef.current;
           CanvasRenderer.drawOverlay(ctx, evalRes.annotatedPoses, {
             isMirrored,
             showBoundingBoxes: mode === 'classroom',
+            defaultLabel: getMessages(activeLocale).common.studentFallback,
           });
 
           // 5. Session telemetry accumulates every processed frame; alerts are never throttled
           if (detectedPoses.length > 0) {
             updateTick(dt, evalRes.hasViolation, evalRes.newAlerts, evalRes.violationKinds);
             for (const alert of evalRes.newAlerts) {
-              const what = alert.kinds.map((k) => VIOLATION_LABELS[k]).join(', ');
-              addLog(alert.studentId ? `${alert.studentId}: ${what}` : `Cảnh báo: ${what}`, 'alert');
+              const what = alert.kinds.map((k) => getViolationLabel(k, activeLocale)).join(', ');
+              addLog(
+                alert.studentId
+                  ? `${formatStudentId(alert.studentId, activeLocale)}: ${what}`
+                  : getMessages(activeLocale).logs.alertPrefix(what),
+                'alert'
+              );
             }
           }
 
@@ -547,7 +577,7 @@ export default function LiveMonitoringPage() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const isCalibrated = baseline.calibrated && baseline.view === view;
-  const baseStatus = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused, isCalibrating });
+  const baseStatus = describeStatus({ evalResult: lastResult, mode, view, isCalibrated, isPaused, isCalibrating }, locale);
   const status = notice ? { ...baseStatus, detail: notice } : baseStatus;
   // While building up to an alert, show how long the deviation has lasted (personal mode)
   const violationSeconds =
@@ -588,92 +618,94 @@ export default function LiveMonitoringPage() {
   );
 
   return (
-    // Phone: the camera fills the screen with controls on top. Laptop (lg): camera left, status column right
-    <div className="h-[100dvh] w-full overflow-hidden bg-black lg:grid lg:grid-cols-[1fr_380px] lg:bg-slate-950">
-      {isCameraRunning && <h1 className="sr-only">Posture Guard</h1>}
+    <LocaleProvider locale={locale} setLocale={handleLocaleChange}>
+      {/* Phone: the camera fills the screen with controls on top. Laptop (lg): camera left, status column right */}
+      <div className="h-[100dvh] w-full overflow-hidden bg-black lg:grid lg:grid-cols-[1fr_380px] lg:bg-slate-950">
+        {isCameraRunning && <h1 className="sr-only">Posture Guard</h1>}
 
-      <main className="relative h-[100dvh] min-w-0 lg:p-4">
-        <div className="relative h-full w-full overflow-hidden lg:rounded-2xl lg:border lg:border-slate-800">
-          <VideoContainer
-            videoRef={videoRef}
-            canvasRef={canvasRef}
-            isActive={isCameraRunning}
-            isMirrored={isMirrored}
-            isDanger={!isPaused && lastResult.isConfirmedViolation}
-            videoAspect={cameraResolution}
-            calibration={calibration}
-            calibrationRollDeg={calibrationRollDeg}
-            isGuidanceMuted={settings.alertVolume === 0 || !speechEnabled}
-            onRetryCalibration={handleStartCalibration}
-            onCancelCalibration={cancelCalibration}
-            onSkipCountdown={skipCountdown}
+        <main className="relative h-[100dvh] min-w-0 lg:p-4">
+          <div className="relative h-full w-full overflow-hidden lg:rounded-2xl lg:border lg:border-slate-800">
+            <VideoContainer
+              videoRef={videoRef}
+              canvasRef={canvasRef}
+              isActive={isCameraRunning}
+              isMirrored={isMirrored}
+              isDanger={!isPaused && lastResult.isConfirmedViolation}
+              videoAspect={cameraResolution}
+              calibration={calibration}
+              calibrationRollDeg={calibrationRollDeg}
+              isGuidanceMuted={settings.alertVolume === 0 || !speechEnabled}
+              onRetryCalibration={handleStartCalibration}
+              onCancelCalibration={cancelCalibration}
+              onSkipCountdown={skipCountdown}
+            />
+
+            {/* Phone overlays; the calibration panel takes the status pill's place */}
+            {isCameraRunning && !showCalibration && (
+              <div className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 lg:hidden">
+                <StatusPill status={status} violationSeconds={violationSeconds} />
+              </div>
+            )}
+            {isCameraRunning && (
+              <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 lg:hidden">
+                {chips}
+                <BottomBar variant="bar" {...barProps} />
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* Only the readings scroll; status and buttons always stay in view */}
+        <aside className="hidden h-[100dvh] min-w-0 flex-col gap-4 py-4 pr-4 lg:flex" aria-label={messages.aside.statusAria}>
+          <StatusPill status={status} violationSeconds={violationSeconds} />
+          {chips}
+          <div className="min-h-0 flex-1 overflow-y-auto">{measurements}</div>
+          <BottomBar variant="row" {...barProps} />
+        </aside>
+
+        {!isCameraRunning && (
+          <StartScreen
+            isLoading={isLoadingAi}
+            errorText={cameraError || aiError}
+            onStart={handleStart}
+            onOpenSettings={() => setIsSettingsOpen(true)}
           />
+        )}
 
-          {/* Phone overlays; the calibration panel takes the status pill's place */}
-          {isCameraRunning && !showCalibration && (
-            <div className="absolute inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 lg:hidden">
-              <StatusPill status={status} violationSeconds={violationSeconds} />
-            </div>
-          )}
-          {isCameraRunning && (
-            <div className="absolute inset-x-0 bottom-0 z-30 flex flex-col gap-2 lg:hidden">
-              {chips}
-              <BottomBar variant="bar" {...barProps} />
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* Only the readings scroll; status and buttons always stay in view */}
-      <aside className="hidden h-[100dvh] min-w-0 flex-col gap-4 py-4 pr-4 lg:flex" aria-label="Trạng thái">
-        <StatusPill status={status} violationSeconds={violationSeconds} />
-        {chips}
-        <div className="min-h-0 flex-1 overflow-y-auto">{measurements}</div>
-        <BottomBar variant="row" {...barProps} />
-      </aside>
-
-      {!isCameraRunning && (
-        <StartScreen
-          isLoading={isLoadingAi}
-          errorText={cameraError || aiError}
-          onStart={handleStart}
-          onOpenSettings={() => setIsSettingsOpen(true)}
+        <SettingsSheet
+          open={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          mode={mode}
+          onModeChange={handleModeChange}
+          view={view}
+          onViewChange={handleViewChange}
+          isCalibrating={isCalibrating}
+          cameraOptions={cameraOptions}
+          activeDeviceId={activeDeviceId}
+          onSelectDevice={handleSelectDevice}
+          isCameraRunning={isCameraRunning}
+          cameraFacing={isCameraRunning ? cameraPrefs.facing : settings.cameraFacing}
+          onSwitchFacing={isCameraRunning ? handleSwitchFacing : handleChooseFacing}
+          isMirrored={isMirrored}
+          onToggleMirror={handleToggleMirror}
+          delaySeconds={delaySeconds}
+          onDelayChange={handleDelayChange}
+          soundEnabled={soundEnabled}
+          onToggleSound={(v) => updateSettings({ soundAlertEnabled: v })}
+          speechEnabled={speechEnabled}
+          onToggleSpeech={(v) => updateSettings({ speechAlertEnabled: v })}
+          volume={settings.alertVolume}
+          onVolumeChange={(v) => updateSettings({ alertVolume: v })}
+          thresholds={thresholds}
+          onThresholdsChange={handleThresholdsChange}
+          measurements={measurements}
+          focalCalibrated={cameraFocalRatio !== undefined}
+          canMeasureIris={isIrisAvailable}
+          onCalibrateFocal={handleCalibrateFocal}
+          logs={logs}
+          onResetStats={resetStats}
         />
-      )}
-
-      <SettingsSheet
-        open={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        mode={mode}
-        onModeChange={handleModeChange}
-        view={view}
-        onViewChange={handleViewChange}
-        isCalibrating={isCalibrating}
-        cameraOptions={cameraOptions}
-        activeDeviceId={activeDeviceId}
-        onSelectDevice={handleSelectDevice}
-        isCameraRunning={isCameraRunning}
-        cameraFacing={isCameraRunning ? cameraPrefs.facing : settings.cameraFacing}
-        onSwitchFacing={isCameraRunning ? handleSwitchFacing : handleChooseFacing}
-        isMirrored={isMirrored}
-        onToggleMirror={handleToggleMirror}
-        delaySeconds={delaySeconds}
-        onDelayChange={handleDelayChange}
-        soundEnabled={soundEnabled}
-        onToggleSound={(v) => updateSettings({ soundAlertEnabled: v })}
-        speechEnabled={speechEnabled}
-        onToggleSpeech={(v) => updateSettings({ speechAlertEnabled: v })}
-        volume={settings.alertVolume}
-        onVolumeChange={(v) => updateSettings({ alertVolume: v })}
-        thresholds={thresholds}
-        onThresholdsChange={handleThresholdsChange}
-        measurements={measurements}
-        focalCalibrated={cameraFocalRatio !== undefined}
-        canMeasureIris={isIrisAvailable}
-        onCalibrateFocal={handleCalibrateFocal}
-        logs={logs}
-        onResetStats={resetStats}
-      />
-    </div>
+      </div>
+    </LocaleProvider>
   );
 }

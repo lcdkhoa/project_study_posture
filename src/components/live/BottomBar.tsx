@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { PostureMode } from '@/modules/posture/types/posture.types.ts';
+import { useLocale } from '@/modules/i18n/LocaleContext.tsx';
 
 interface BottomBarProps {
   // 'bar': round buttons along the bottom of the phone screen; 'row': a row in the laptop side panel
@@ -83,19 +84,20 @@ export function BottomBar({
   onTogglePause,
   onOpenSettings,
 }: BottomBarProps) {
+  const { messages } = useLocale();
+  const b = messages.bottomBar;
+
   const calibrate =
     mode === 'classroom'
       ? {
-          label: isClassroomCalibrating ? 'Đang ghi mốc...' : 'Ghi mốc cả lớp',
-          caption: 'Khi các em đang ngồi thẳng: máy ghi nhớ tư thế của từng em để so sánh',
+          label: isClassroomCalibrating ? b.recordClassActive : b.recordClass,
+          caption: b.recordClassCaption,
           onClick: onStartClassroomCalibration,
           disabled: isClassroomCalibrating || isPaused,
         }
       : {
-          label: 'Hiệu chuẩn',
-          caption: isCalibrated
-            ? 'Đã lưu tư thế chuẩn. Làm lại khi đổi chỗ ngồi hoặc dời máy'
-            : 'Máy hướng dẫn em vào vị trí rồi ghi nhớ tư thế ngồi thẳng trong 3 giây',
+          label: b.calibrate,
+          caption: isCalibrated ? b.calibrateCaptionCalibrated : b.calibrateCaptionUncalibrated,
           onClick: onStartCalibration,
           disabled: isCalibrating || isPaused,
         };
@@ -107,13 +109,13 @@ export function BottomBar({
         variant={variant}
         primary
         icon={isPaused ? '▶' : '⏸'}
-        label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}
-        caption="Dừng đo và cảnh báo khi em nghỉ giải lao. Camera vẫn mở"
+        label={isPaused ? b.resume : b.pause}
+        caption={b.pauseCaption}
         onClick={onTogglePause}
         // Pausing mid-calibration would freeze the spoken guidance; cancel the calibration instead
         disabled={isCalibrating}
       />
-      <Action variant={variant} icon="" label="Cài đặt" caption="Chế độ, camera, cảnh báo" onClick={onOpenSettings} />
+      <Action variant={variant} icon="" label={b.settings} caption={b.settingsCaption} onClick={onOpenSettings} />
     </>
   );
 
@@ -121,7 +123,7 @@ export function BottomBar({
 
   return (
     <nav
-      aria-label="Điều khiển"
+      aria-label={b.navAria}
       className="flex items-end justify-around bg-slate-950/85 backdrop-blur px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       {actions}
